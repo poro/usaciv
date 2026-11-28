@@ -12,6 +12,7 @@ const me = (await call("POST", "/api/player", { name: "Smoke Test" })).d;
 try {
   const key = new Date().toISOString().slice(0, 10);
   const sites = S.parSites(E, S.settlePuzzle(S.dailySeed(key))).sites;
+  console.log("repeated hex (expect 400):", JSON.stringify(await call("POST", "/api/settle/daily", { key, sites: Array(5).fill(sites[0]) }, me.token)));
   console.log("daily expect 1000:", JSON.stringify(await call("POST", "/api/settle/daily", { key, sites }, me.token)));
   console.log("today.settle", JSON.stringify((await call("GET", "/api/today", undefined, me.token)).d.games.settle));
   console.log("stats.st.best", (await call("GET", "/api/account/stats", undefined, me.token)).d.st.best);

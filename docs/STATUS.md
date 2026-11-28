@@ -1,4 +1,4 @@
-# Where things stand (2026-11-27)
+# Where things stand (2026-11-28)
 
 A snapshot for picking the work up again. The feature history is in [ROADMAP.md](ROADMAP.md), the server API in
 [MULTIPLAYER.md](MULTIPLAYER.md), the game designs in [GAME_PLAN.md](GAME_PLAN.md).
@@ -32,6 +32,16 @@ device codes (Google built, off until its secrets exist).
   `worker/today.js`, `worker/stats.js`, `worker/auth.js` (merge and delete), `worker/racegames.js`,
   `web/js/games/host.js` (FMT), `web/js/app/account.js`, `web/js/games/registry.js` (`group: "daily"`),
   `web/js/games/shared/nextdaily.js`, a migration, and the game list in `tests/js/duel.test.mjs`.
+
+## Server review (2026-11-28)
+
+The five newer daily endpoints (`worker/daily.js` and rank, shapes, guess, link, settle) and their race scorers were
+reviewed for validation, cost and account merge/delete coverage. Fixed: Settle accepted five copies of one hex (about
+1.5× par); a race finish that waited on a data load could be overtaken by a second finish. Checked and fine: inputs are
+bounded (16 KB bodies, 32 KB race messages); Rail Link's par takes about 17 ms per puzzle (cached per seed) and a
+worst-case 3,000-link submission about 5 ms; 3,000 practice seeds per game build without errors; every new table is
+covered by merge, delete, stats and `/api/today`. Known and accepted: the sims and data are public, so a determined
+player can compute any day's answers; the boards trust that, as the older dailies always have.
 
 ## Waiting on the owner
 
