@@ -54,6 +54,9 @@ test("par: five sites in the region, apart, mostly on real metros; puzzles deter
   const par = S.parSites(E, p);
   assert.match(S.scoreSites(E, p, par.sites.slice(0, 4), par).error, /need 5/);
   assert.match(S.scoreSites(E, p, [par.sites[0], par.sites[0] + 1, ...par.sites.slice(2)], par).error, /apart/);
+  // five copies of the best hex once scored ~1.5× par
+  assert.match(S.scoreSites(E, p, Array(5).fill(par.sites[0]), par).error, /own hex/);
+  assert.match(S.scoreSites(E, p, [par.sites[0], ...par.sites.slice(0, 4)], par).error, /own hex/);
   const ca = E.regionCells.get("cal")[0];
   assert.match(S.scoreSites(E, p, [ca, ...par.sites.slice(1)], par).error, /Texas/);
   // empty land scores little

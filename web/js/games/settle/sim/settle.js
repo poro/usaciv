@@ -117,6 +117,8 @@ export function siteProblem(E, puzzle, sites, cell) {
 /** Score SITES settlements: {score, people, par, each: [people]} or {error}. */
 export function scoreSites(E, puzzle, sites, par = parSites(E, puzzle)) {
   if (!Array.isArray(sites) || sites.length !== SITES) return { error: `need ${SITES} settlements` };
+  // siteProblem lets a site sit on its own hex (so one can be moved in place); five copies of one hex must not pass
+  if (new Set(sites).size !== SITES) return { error: "each settlement needs its own hex" };
   for (let i = 0; i < sites.length; i++) {
     const why = siteProblem(E, puzzle, sites.slice(0, i), sites[i]);
     if (why) return { error: why };

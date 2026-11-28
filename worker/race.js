@@ -83,6 +83,13 @@ export class RaceRoom extends DurableObject {
     return new Response(null, { status: 101, webSocket: client });
   }
 
+  /** After an await in "finish" (a data load): true, with an error sent, when a second finish or the room's end got in first. */
+  finishedMeanwhile(r, p, ws) {
+    if (p.finishedAt != null) { send(ws, { t: "error", error: "You already finished" }); return true; }
+    if (r.status !== "live" || this.room !== r) { send(ws, { t: "error", error: "The race is over" }); return true; }
+    return false;
+  }
+
   async webSocketMessage(ws, message) {
     const r = this.room;
     if (!r) { ws.close(4004, "Room closed"); return; }
@@ -117,6 +124,7 @@ export class RaceRoom extends DurableObject {
         if (p.finishedAt != null) return send(ws, { t: "error", error: "You already finished" });
         if (RACE_GAMES[r.game]) {
           const v = await RACE_GAMES[r.game].score(this.env, r.seed, m);
+          if (this.finishedMeanwhile(r, p, ws)) return;
           if (v.error) return send(ws, { t: "error", error: v.error });
           p.score = v.score;
           p.round = v.round;
@@ -131,6 +139,7 @@ export class RaceRoom extends DurableObject {
         const c = cleanRounds(m.rounds);
         if (c.error) return send(ws, { t: "error", error: c.error });
         const answers = practiceAnswers(await wmPool(this.env, ASSET_BASE), r.seed);
+        if (this.finishedMeanwhile(r, p, ws)) return;
         const v = replayRounds(answers, c.rounds, { complete: false });
         if (v.error) return send(ws, { t: "error", error: v.error });
         p.score = v.score;

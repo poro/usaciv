@@ -1,5 +1,5 @@
 // A verified daily board for a short game, from two pieces: how to rebuild the day's puzzle and how to score a
-// submission. Used by the newer dailies (Metro Ranking, State Shapes); each has a table
+// submission. Used by the newer dailies (Metro Ranking, State Shapes, Ballpark, Rail Link, Settle); each has a table
 //   <table> (player, key, score, <detail> TEXT, created, UNIQUE (player, key))
 // The first finished game per player per day counts; a resubmission returns the stored score with stored: true.
 //
@@ -19,8 +19,10 @@ export function makeDaily({ table, detail, data, build, puzzle, score, detailOf 
   if (!TABLE.test(table) || !TABLE.test(detail)) throw new Error("makeDaily: bad table or column name");
   let poolPromise = null;
   const pool = (env) => {
-    poolPromise ||= loadMany(env, ASSET_BASE, data).then(build);
-    poolPromise.catch(() => { poolPromise = null; });
+    if (!poolPromise) {
+      poolPromise = loadMany(env, ASSET_BASE, data).then(build);
+      poolPromise.catch(() => { poolPromise = null; }); // a failed load is retried by the next request
+    }
     return poolPromise;
   };
   const place = async (env, key, s) => {
