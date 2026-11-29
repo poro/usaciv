@@ -4,6 +4,7 @@
 //   #play=lens~p-<seed>   practice
 // Saves: "d:<key>" = today's picks, "stats" = {played, best, last}. Online: the day's board (/api/lens/daily).
 import { loadCss } from "../shared/css.js";
+import { fitVisible } from "../shared/frame.js";
 import { makeRace } from "../shared/race.js";
 import { net } from "../shared/net.js";
 import { nextDailyHtml } from "../shared/nextdaily.js";
@@ -11,6 +12,28 @@ import { esc } from "../../format.js";
 import * as L from "./sim/lens.js";
 
 const utcKey = () => new Date().toISOString().slice(0, 10);
+// What each lens shows, in plain words (the lens files' descriptions are written for the data notes, with table codes).
+const PLAIN = {
+  density: "How many people live per square kilometre.",
+  income: "The typical (median) household income.",
+  home: "The typical (median) value of an owner-occupied home.",
+  poverty: "The share of people living below the poverty line.",
+  age: "The median age of residents: older places are retirement and rural areas, younger ones college towns and fast-growing suburbs.",
+  foreign_born: "The share of residents born outside the US.",
+  bachelors: "The share of adults with a bachelor's degree or higher.",
+  broadband: "The share of households with a home internet subscription.",
+  commute: "The average one-way commute to work, in minutes.",
+  homeownership: "The share of homes lived in by their owners rather than renters.",
+  uninsured: "The share of people with no health insurance.",
+  forest: "How much of the land is forest.",
+  farmland: "How much of the land is cropland or pasture.",
+  developed: "How much of the land is built up.",
+  faith: "Members of religious congregations per 100 residents.",
+  faith_tradition: "The largest religious tradition in each place.",
+  amenities: "A health index from the CDC: higher means fewer adults reporting poor mental or physical health, depression or no exercise.",
+  disasters: "How many FEMA major disasters have been declared there since 2000.",
+  veterans: "The share of adults who are military veterans.",
+};
 
 export async function start(ctx) {
   const { app } = ctx;
@@ -25,6 +48,15 @@ export async function start(ctx) {
   app.setCitiesHidden(true);
   app.setLensSecret?.(true);
   ctx.onCleanup(() => { app.setLensSecret?.(false); document.body.classList.remove("ld-hide-lens"); app.setCitiesHidden(false); app.setLens?.(null); app.invalidate?.(); });
+
+  // the whole country in view, clear of the panel (the lens is read across the map)
+  const frameUS = () => {
+    const w = ctx.data.world, gr = ctx.hexmap.grid;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < w.owner.length; i++) if (w.owner[i] >= 0) { const x = gr.cx(i), y = gr.cy(i); if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    fitVisible(app, body, x0 - 30, y0 - 30, x1 + 30, y1 + 30);
+  };
+  { const t = setTimeout(frameUS, 300); ctx.onCleanup(() => clearTimeout(t)); }
 
   let g = null; // {mode, key, seed, rounds, picks: [id]}
   const online = { avail: false, status: "idle", res: null, board: null, err: null };
@@ -131,7 +163,7 @@ export async function start(ctx) {
         return `<button class="g-btn ld-opt${cls}" data-act="pick" data-id="${esc(id)}" ${shown ? "disabled" : ""}>${esc(byId.get(id)?.emoji || "")} ${esc(nameOf(id))}</button>`;
       }).join("")}</div>
       ${shown ? `<p class="ld-verdict ${g.picks[g.showing] === r.answer ? "ok" : "bad"}" role="status">${g.picks[g.showing] === r.answer ? "Right!" : `It was ${esc(nameOf(r.answer))}.`}</p>
-        <p class="g-note">${esc(lens?.name || "")}: ${esc(lens?.unit || "")}. ${esc((lens?.description || "").split(". ")[0])}.</p>
+        <p class="g-note"><b>${esc(lens?.name || "")}</b>: ${esc(PLAIN[r.answer] || `${lens?.unit || ""}. ${(lens?.description || "").split(". ")[0]}.`)}</p>
         <button class="g-btn primary ld-next" data-act="next">${g.picks.length < g.rounds.length ? "Next lens" : "See your score"} <kbd>⏎</kbd></button>` : ""}${how()}`;
     if (shown) body.querySelector(".ld-next")?.focus({ preventScroll: true });
   }

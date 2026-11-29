@@ -921,6 +921,7 @@ async function main() {
   let pinch = null; // {dist, cx, cy}
   let lastTap = null; // {t, x, y}
   let pendingTap = 0;
+  let pendingRun = null; // the waiting tap's action: run at once if another tap lands elsewhere before it fires
 
   function hover(mx, my) {
     const city = hitCity(mx, my);
@@ -1022,6 +1023,7 @@ async function main() {
     if (lastTap && now - lastTap.t < DOUBLE_MS && Math.hypot(mx - lastTap.x, my - lastTap.y) < 12) {
       // Double click / double tap: zoom in, never select.
       clearTimeout(pendingTap);
+      pendingRun = null;
       lastTap = null;
       cam.zoomBy(mx, my, 2);
       moved();
@@ -1036,8 +1038,11 @@ async function main() {
     const city = banner || w.cityByCell.get(cell);
     const owner = cell >= 0 ? w.raw.owner[cell] : -1;
     const resource = hitResource(mx, my);
+    // A quick second tap somewhere else is not a double click: the first tap still counts (fast clicking in the games
+    // used to drop all but the last click).
     clearTimeout(pendingTap);
-    pendingTap = setTimeout(() => {
+    if (pendingRun) { const run = pendingRun; pendingRun = null; run(); }
+    const run = () => {
       // Extensions (e.g. a mode) may take the click: a "mapclick" handler that returns true consumes it.
       const ev = {
         cell, city: city || null, resource, state: owner >= 0 ? owner : null, x: mx, y: my, pointerType: e.pointerType,
@@ -1062,7 +1067,9 @@ async function main() {
         // On phones the bottom sheet would hide the state, so bring it into the visible part of the map.
         if (owner !== state.selectedState) selectState(owner, { fly: isMobile() });
       } else if (state.selectedCity || state.selectedState != null) clearSelection();
-    }, DOUBLE_MS);
+    };
+    pendingRun = run;
+    pendingTap = setTimeout(() => { if (pendingRun === run) { pendingRun = null; run(); } }, DOUBLE_MS);
     // A click changes what is on screen (a panel, a mode, a flight), so drop the tooltip until the pointer moves again.
     hideTooltip();
   });

@@ -219,7 +219,7 @@ export async function start(ctx) {
     const sofar = T.loopKm(st, g.order.map(stopById)) - (g.order.length ? T.km(stopById(g.order.at(-1)), st) : 0);
     const list = g.trip.stops.map((p) => {
       const k = g.order.indexOf(p.id);
-      return `<li class="${k >= 0 ? "on" : ""}"><span class="n">${k >= 0 ? k + 1 : "·"}</span>${esc(p.name)} <span class="muted">${esc(p.states.join("-"))}</span></li>`;
+      return `<li class="${k >= 0 ? "on" : ""}" data-stop="${esc(p.id)}" role="button" tabindex="0"><span class="n">${k >= 0 ? k + 1 : "·"}</span>${esc(p.name)} <span class="muted">${esc(p.states.join("-"))}</span></li>`;
     }).join("");
     if (g.done) {
       const r = g.result;
@@ -236,7 +236,7 @@ export async function start(ctx) {
       return;
     }
     body.innerHTML = `${race.active ? race.html() : ""}<p class="g-note">${g.mode === "daily" ? `Daily ${esc(g.key)}` : g.mode === "race" ? "Race" : "Practice"}</p>
-      <p class="tr-q">Leave <b>${esc(st.name)}</b> (⌂), visit all six, and come home by the shortest loop. Click the stops in order.</p>
+      <p class="tr-q">Leave <b>${esc(st.name)}</b> (⌂), visit all six, and come home by the shortest loop. Click the stops in order (on the map or in the list).</p>
       <ul class="tr-stops">${list}</ul>
       <p class="tr-km">So far: <b>${kmFmt(sofar)}</b>${g.order.length ? ` · then ${kmFmt(T.km(stopById(g.order.at(-1)), st))} home` : ""}</p>
       <div class="g-row"><button class="g-btn" data-act="undo" ${g.order.length ? "" : "disabled"}>Undo <kbd>Z</kbd></button></div>${how()}`;
@@ -247,6 +247,8 @@ export async function start(ctx) {
   const share = () => `Road Trip ${g.mode === "daily" ? g.key : "practice"} · ${g.result.points}/1000 · ${kmFmt(g.result.km)} (best ${kmFmt(g.result.best)})`;
 
   body.addEventListener("click", (e) => {
+    const stop = e.target.closest("[data-stop]");
+    if (stop) { pick(stop.dataset.stop); return; } // the stop list works like the map
     const t = e.target.closest("[data-act]");
     if (!t) return;
     const act = t.dataset.act;

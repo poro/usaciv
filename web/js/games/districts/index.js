@@ -54,7 +54,7 @@ export async function start(ctx) {
   function frame() {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const c of g.P.cells) { const x = grid.cx(c), y = grid.cy(c); if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-    fitVisible(app, body, x0 - 50, y0 - 50, x1 + 50, y1 + 50, { maxScale: 2 });
+    fitVisible(app, body, x0 - 70, y0 - 90, x1 + 70, y1 + 70, { maxScale: 2, padBottom: 64 }); // clear of the top bar and the bottom toolbar
   }
   const save = () => { if (g.mode === "daily") ctx.storage.set(`d:${g.key}`, { plan: Array.from(g.plan), done: g.done }); };
   const locked = () => !g || g.done || (race.active && g.mode !== "race");
@@ -276,6 +276,7 @@ export async function start(ctx) {
       <p class="g-note">Drag from a district into its neighbour's hexes to move the border (or tap a district, then tap hexes next to it). Brighter hexes hold more people. Each district must stay in one piece.</p>
       ${districtRows(g.plan)}
       <p class="ds-live">Now <b>${live.score ?? "–"}</b> <span class="g-note">· gap ${live.gap != null ? D.gapText(live.gap) : "–"} · ${live.cut ?? "–"} split pairs · par ${P.par.score}</span></p>
+      ${live.gap != null ? `<div class="ds-meter" title="Largest gap from ${people(P.target)}"><i style="width:${Math.max(2, Math.round(100 * (1 - Math.min(1, live.gap / 1.5))))}%"></i><span>${live.gap > D.GAP_ZERO ? `Balance points start when every district is within ${Math.round(D.GAP_ZERO * 100)}%` : `${live.balance} of ${D.BALANCE_PTS} balance points`}</span></div>` : ""}
       <p class="g-note ds-hover"> </p>
       <div class="g-row"><button class="g-btn primary" data-act="finish">Done <kbd>⏎</kbd></button><button class="g-btn" data-act="undo" ${g.undo.length ? "" : "disabled"}>Undo <kbd>⌫</kbd></button><button class="g-btn" data-act="reset" ${g.undo.length ? "" : "disabled"}>Start over</button></div>${how()}`;
     refreshHover();

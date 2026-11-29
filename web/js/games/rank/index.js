@@ -181,7 +181,7 @@ export async function start(ctx) {
           const yours = mine.indexOf(id);
           return `<li class="${yours === i ? "ok" : "bad"}"><span class="pos">${i + 1}</span><span class="nm">${cityLabel(m)}</span><span class="v">${esc(s.fmt(s.value(m)))}</span>${yours === i ? "" : `<span class="yours" title="where you put it">you: ${yours + 1}</span>`}</li>`;
         }).join("")}</ol>
-        <p class="rk-verdict ${pts === R.MAX_ROUND ? "ok" : pts >= 70 ? "mid" : "bad"}" role="status">${pts === R.MAX_ROUND ? "Perfect order!" : `${pts / R.PAIR_POINTS} of 10 pairs in the right order`}: <b>${pts}</b> points.</p>
+        <p class="rk-verdict ${pts === R.MAX_ROUND ? "ok" : pts >= 70 ? "mid" : "bad"}" role="status">${pts === R.MAX_ROUND ? "Perfect order:" : `${pts / R.PAIR_POINTS} of 10 pairs in the right order:`} <b>${pts}</b> points.</p>
         <p class="g-note">Source: ${esc(s.src)} (cities.json).</p>
         <button class="g-btn primary rk-next" data-act="next">${g.orders.length < g.rounds.length ? "Next round" : "See your score"} <kbd>⏎</kbd></button>`;
     }

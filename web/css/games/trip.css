@@ -19,3 +19,4 @@
 .tr-nick input { font: inherit; padding: 4px 6px; background: #0d1520; color: var(--ink); border: 1px solid var(--line); border-radius: 4px; }
 .tr-how { margin-top: 14px; font-size: 12.5px; color: var(--ink-dim); }
 .tr-how summary { cursor: pointer; }
+.tr-stops li[data-stop] { cursor: pointer; } .tr-stops li[data-stop]:not(.on):hover { border-color: #ffb347; }
