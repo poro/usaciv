@@ -19,7 +19,7 @@ device codes (Google built, off until its secrets exist).
 
 ## How to work on it
 
-- Tests: `node --test tests/js/*.test.mjs` (183 passing) and `uv run python -m unittest discover -s tests -q`.
+- Tests: `node --test tests/js/*.test.mjs` (184 passing) and `uv run python -m unittest discover -s tests -q`.
 - Local, everything (boards, races, login): `uv run python -m pipeline package`, then
   `npx wrangler@4 d1 migrations apply usaciv --local`, then `npx wrangler@4 dev --port 8788`. The dev server serves
   `dist/usaciv`, so run `pipeline package` again after editing `web/`.
@@ -38,7 +38,9 @@ device codes (Google built, off until its secrets exist).
 New daily **Districts** (split a state into equal-population districts by dragging borders; `web/js/games/districts/`,
 migration 0015, `scripts/smoke/smoke-districts.mjs`). Rail Link got **✂ Remove** (a whole stretch of track). The
 account record shows a streak across all dailies. The map has a drag-to-paint hook for games (`paintstart`,
-`paintmove`, `paintend` in main.js). Adding a daily now also means a row in `worker/today.js` and `DAILY_HISTORY`.
+`paintmove`, `paintend` in main.js). Adding a daily now also means a row in `worker/today.js` and `DAILY_HISTORY`. Fixed: a `#play=` link could be dropped on a cold load
+(the first camera fit rewrote the hash before the games host registered `play`); unregistered keys from the URL now
+survive for 15 s (`web/js/app/api.js`, `tests/js/hashstate.test.mjs`).
 
 ## Server review (2026-11-28)
 
