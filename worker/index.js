@@ -19,6 +19,7 @@ import { submitLinkDaily, linkDailyBoard } from "./link.js";
 import { submitGuessDaily, guessDailyBoard } from "./guess.js";
 import { submitSettleDaily, settleDailyBoard } from "./settle.js";
 import { submitDistrictsDaily, districtsDailyBoard } from "./districts.js";
+import { submitMysteryDaily, mysteryDailyBoard } from "./mystery.js";
 
 export { RaceRoom } from "./race.js";
 export { VersusRoom } from "./vs.js"; // Mainline versus and Founders multiplayer rooms
@@ -88,6 +89,8 @@ const ROUTES = [
   ["GET", /^\/api\/settle\/daily\/([0-9-]{10})$/, settleDailyBoard],
   ["POST", /^\/api\/districts\/daily$/, submitDistrictsDaily],
   ["GET", /^\/api\/districts\/daily\/([0-9-]{10})$/, districtsDailyBoard],
+  ["POST", /^\/api\/mystery\/daily$/, submitMysteryDaily],
+  ["GET", /^\/api\/mystery\/daily\/([0-9-]{10})$/, mysteryDailyBoard],
   ["POST", /^\/api\/guess\/daily$/, submitGuessDaily],
   ["GET", /^\/api\/guess\/daily\/([0-9-]{10})$/, guessDailyBoard],
   ["POST", /^\/api\/link\/daily$/, submitLinkDaily],

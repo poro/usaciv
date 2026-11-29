@@ -16,6 +16,6 @@ results ("daily expect 1000: …").
 |---|---|
 | smoke-auth.mjs | passkey registration and sign-in with a software authenticator, device codes |
 | smoke-wm.mjs | Which Metro? daily and race (local dev by default) |
-| smoke-pp, -duel, -trip, -lens, -rank, -shapes, -guess, -link, -settle, -districts | that mode's daily board, `/api/today`, account stats; most also a race |
+| smoke-pp, -duel, -trip, -lens, -rank, -shapes, -guess, -link, -settle, -districts, -mystery | that mode's daily board, `/api/today`, account stats; most also a race |
 | smoke-race.mjs, smoke-race-lens.mjs | races for Pinpoint/Duel/Trip and Lens Detective |
 | smoke-fd.mjs, smoke-ml.mjs | Founders and Mainline dailies |

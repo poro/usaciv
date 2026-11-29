@@ -115,6 +115,16 @@ export const GAMES = [
     load: () => import("./districts/index.js"),
   },
   {
+    id: "mystery",
+    group: "daily",
+    title: "Mystery State",
+    tagline: "Find the hidden state in six guesses. Each guess gives distance, direction, and higher-or-lower Census numbers.",
+    players: "Single player · daily",
+    minutes: "2–3 min",
+    icon: "🕵️",
+    load: () => import("./mystery/index.js"),
+  },
+  {
     id: "mainline",
     group: "strategy",
     title: "Mainline",

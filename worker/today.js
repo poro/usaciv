@@ -17,6 +17,7 @@ const BOARDS = {
   guess: ["guess_daily", "score"],
   settle: ["settle_daily", "score"],
   districts: ["districts_daily", "score"],
+  mystery: ["mystery_daily", "score"],
   founders: ["fd_daily", "score"],
   mainline: ["ml_daily", "uplift"],
 };

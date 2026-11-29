@@ -16,6 +16,7 @@ the map, lenses, City View and Advisors. On top of it sit **game modes** that pl
 | **State Shapes** | A state's outline on the hex map, alone: which one is it? | Single player, daily 8 + practice; daily board, races | |
 | **Settle** | One region, its real cities hidden: place five settlements where the most people live | Single player, daily region + practice; daily board, races | |
 | **Districts** | Split a real state into 3–5 districts of equal population; drag the borders, keep each district in one piece | Single player, daily state + practice; daily board, races | |
+| **Mystery State** | Find the hidden state in six guesses: distance, direction, border, and higher/lower population, income, home value, joblessness and growth | Single player, daily + practice; daily board, races | |
 | **Ballpark** | Estimate real numbers on a slider: metro statistics and distances | Single player, daily 6 + practice; daily board, races | |
 | **Rail Link** | Join five real metros with the cheapest rail network you can find; beat par | Single player, daily puzzle + practice; daily board, races | |
 | **Mainline** | Lay rail across the real map, 2026→2050. Real freight is demand and real disaster risk is the enemy | Single player vs. "baseline America" | AI rival companies; online versus; co-op with one region each |
@@ -182,6 +183,17 @@ labels the answer and each wrong guess on the map.
   sit in its city. Score = 1000 × your people ÷ par's (greedy). Practice, races; the server scores the sites
   (`/api/settle/daily`).
 
+## New mode: Mystery State, and share images (2026-11-29)
+
+- `web/js/games/mystery/`: one of the 48 contiguous states is hidden; type a state or click one on the map. Each
+  guess shows the distance and compass direction from it to the mystery state, a 🤝 if they share a border, and for
+  population, median household income, median home value, joblessness and growth (2021–2025) whether the mystery
+  state's number is higher (▲), lower (▼) or about the same (✓). Guessed states are coloured by how close they are.
+  Score 6 for a first-guess find down to 1 for the sixth. Practice, races (progress sends the guesses so far); the
+  server scores the guesses (`/api/mystery/daily`).
+- **Download image** for Districts, Settle and Mystery State (the map with the game's overlays, as Pinpoint and Road
+  Trip had).
+
 ## New mode: Districts, and polish (2026-11-29)
 
 - `web/js/games/districts/`: a redistricting puzzle. One of 34 mid-sized states (38–200 hexes; K = 5, 4 or 3, the
@@ -200,7 +212,7 @@ labels the answer and each wrong guess on the map.
 
 ## Races for the short games (2026-11-27)
 
-- Pinpoint, Metro Duel, Road Trip, Lens Detective, Metro Ranking, State Shapes, Rail Link, Ballpark, Settle and Districts have **Race friends**: a room by link (up to 8), the host starts it, everyone plays
+- Pinpoint, Metro Duel, Road Trip, Lens Detective, Metro Ranking, State Shapes, Rail Link, Ballpark, Settle, Districts and Mystery State have **Race friends**: a room by link (up to 8), the host starts it, everyone plays
   the same practice puzzle at once with live standings, and the room scores each finish itself. It is the Which
   Metro? race room (`RaceRoom`), now game-aware, with scorers in `worker/racegames.js` and one shared browser
   controller (`web/js/games/shared/race.js`).

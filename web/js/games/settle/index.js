@@ -8,6 +8,7 @@ import { fitVisible } from "../shared/frame.js";
 import { makeRace } from "../shared/race.js";
 import { net } from "../shared/net.js";
 import { nextDailyHtml } from "../shared/nextdaily.js";
+import { mapImage, downloadBlob } from "../shared/shareimg.js";
 import { esc } from "../../format.js";
 import { prepareCover, coverLayer } from "../founders/render.js";
 import * as S from "./sim/settle.js";
@@ -122,8 +123,10 @@ export async function start(ctx) {
       c.closePath();
     }
   };
+  const myOverlays = []; // also drawn into the share image
+  const addOv = (o) => { myOverlays.push(o); ctx.addOverlay(o); };
   // Outside the region: dimmed (a rectangle with the region's hexes cut out, even-odd).
-  ctx.addOverlay({
+  addOv({
     id: "region", z: 90, space: "world", snapshot: false,
     draw(c, cam) {
       if (!g) return;
@@ -140,7 +143,7 @@ export async function start(ctx) {
       c.fill("evenodd");
     },
   });
-  ctx.addOverlay({
+  addOv({
     id: "sites", z: 96, space: "world", snapshot: false,
     draw(c, cam) {
       if (!g) return;
@@ -160,11 +163,12 @@ export async function start(ctx) {
       }
     },
   });
-  ctx.addOverlay({
+  addOv({
     id: "site-labels", z: 101, space: "screen", snapshot: false,
     draw(c, cam) {
       if (!g?.done || !g.result) return;
       c.font = "600 12px system-ui, sans-serif";
+      c.textAlign = "left"; c.textBaseline = "alphabetic"; // the share-image renderer may leave these set
       const boxes = [];
       const label = (cell, text, col, dy) => {
         const [sx, sy] = cam.toScreen(grid.cx(cell), grid.cy(cell));
@@ -233,7 +237,7 @@ export async function start(ctx) {
         <p>Your five settlements reach <b>${S.peopleText(r.people)}</b> people; par (dashed green) reaches ${S.peopleText(r.par)}.</p>
         <ol class="st-list">${r.each.map((n) => `<li>${S.peopleText(n)}</li>`).join("")}</ol>
         <p class="g-note">The real cities are back on the map.</p>
-        <div class="g-row"><button class="g-btn primary" data-act="share">Copy result</button><button class="g-btn" data-act="practice">Practice region</button><button class="g-btn" data-act="race-create" title="Race friends on the same region">Race friends</button>${g.mode !== "daily" ? `<button class="g-btn" data-act="daily">Today's region</button>` : ""}</div>
+        <div class="g-row"><button class="g-btn primary" data-act="share">Copy result</button><button class="g-btn" data-act="practice">Practice region</button><button class="g-btn" data-act="race-create" title="Race friends on the same region">Race friends</button><button class="g-btn" data-act="image" title="A PNG of your settlements and par's">Download image</button>${g.mode !== "daily" ? `<button class="g-btn" data-act="daily">Today's region</button>` : ""}</div>
         ${g.mode === "daily" ? nextDailyHtml("settle") : ""}${boardHtml()}${st && g.mode === "daily" ? `<p class="g-note">Days played ${st.played} · best ${st.best}</p>` : ""}${how()}`;
       return;
     }
@@ -259,6 +263,15 @@ export async function start(ctx) {
     switch (act) {
       case "finish": finish(); break;
       case "undo": if (!locked() && g.sites.length) { g.sites.pop(); save(); refresh(); } break;
+      case "image": {
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (const c of E.regionCells.get(g.puzzle.region)) { x0 = Math.min(x0, grid.cx(c)); x1 = Math.max(x1, grid.cx(c)); y0 = Math.min(y0, grid.cy(c)); y1 = Math.max(y1, grid.cy(c)); }
+        mapImage(app, { box: { x0: x0 - 60, y0: y0 - 60, x1: x1 + 60, y1: y1 + 60 }, overlays: myOverlays, banners: true,
+          kicker: `Settle · ${g.mode === "daily" ? g.key : g.mode}`, title: `${g.result.score} pts`,
+          sub: `${region().name} · ${S.peopleText(g.result.people)} people (par ${S.peopleText(g.result.par)})` })
+          .then((b) => downloadBlob(b, `settle-${g.key || g.seed}.png`) || ctx.toast("Could not draw the image"));
+        break;
+      }
       case "share": navigator.clipboard?.writeText(`${share()}\n${location.origin}${location.pathname}#play=settle`).then(() => ctx.toast("Result copied"), () => ctx.toast("Could not copy")); break;
       case "practice": newGame("practice", Math.random().toString(36).slice(2, 8)); break;
       case "daily": newGame("daily", utcKey()); break;

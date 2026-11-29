@@ -82,7 +82,8 @@ export async function mergeInto(env, from, to) {
          + (SELECT COUNT(*) FROM link_daily WHERE player = ?1 AND key < ?2)
          + (SELECT COUNT(*) FROM guess_daily WHERE player = ?1 AND key < ?2)
          + (SELECT COUNT(*) FROM settle_daily WHERE player = ?1 AND key < ?2)
-         + (SELECT COUNT(*) FROM districts_daily WHERE player = ?1 AND key < ?2) AS daily,
+         + (SELECT COUNT(*) FROM districts_daily WHERE player = ?1 AND key < ?2)
+         + (SELECT COUNT(*) FROM mystery_daily WHERE player = ?1 AND key < ?2) AS daily,
        (SELECT COUNT(*) FROM ml_runs WHERE player = ?1) + (SELECT COUNT(*) FROM ml_daily WHERE player = ?1 AND key < ?2) AS runs`,
   ).bind(from, cutoff).first();
   await env.DB.batch([
@@ -122,6 +123,7 @@ function deleteStatements(env, id) {
     "DELETE FROM guess_daily WHERE player = ?",
     "DELETE FROM settle_daily WHERE player = ?",
     "DELETE FROM districts_daily WHERE player = ?",
+    "DELETE FROM mystery_daily WHERE player = ?",
     "DELETE FROM ml_runs WHERE player = ?",
     "DELETE FROM merged_daily WHERE player = ?",
     "DELETE FROM sessions WHERE player = ?",

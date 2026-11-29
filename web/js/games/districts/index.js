@@ -9,6 +9,7 @@ import { fitVisible } from "../shared/frame.js";
 import { makeRace } from "../shared/race.js";
 import { net } from "../shared/net.js";
 import { nextDailyHtml } from "../shared/nextdaily.js";
+import { mapImage, downloadBlob } from "../shared/shareimg.js";
 import { esc } from "../../format.js";
 import * as D from "./sim/districts.js";
 
@@ -125,7 +126,9 @@ export async function start(ctx) {
     const pts = grid.corners.map(([cx, cy]) => [ax + cx, ay + cy]).filter(([x, y]) => Math.hypot(x - bx, y - by) < grid.R * 1.05);
     return pts.length === 2 ? pts : null;
   };
-  ctx.addOverlay({
+  const myOverlays = []; // also drawn into the share image
+  const addOv = (o) => { myOverlays.push(o); ctx.addOverlay(o); };
+  addOv({
     id: "ds-outside", z: 90, space: "world", snapshot: false,
     draw(c) {
       if (!g) return;
@@ -137,7 +140,7 @@ export async function start(ctx) {
       c.fill("evenodd");
     },
   });
-  ctx.addOverlay({
+  addOv({
     id: "ds-plan", z: 95, space: "world", snapshot: false,
     draw(c, cam) {
       if (!g) return;
@@ -171,13 +174,14 @@ export async function start(ctx) {
       }
     },
   });
-  ctx.addOverlay({
+  addOv({
     id: "ds-labels", z: 101, space: "screen", snapshot: false,
     draw(c, cam) {
       if (!g) return;
       const P = g.P, plan = g.showPar ? P.par.plan : g.plan;
       const m = D.measure(P, plan);
       c.font = "600 12px system-ui, sans-serif";
+      c.textAlign = "left"; c.textBaseline = "alphabetic"; // the share-image renderer may leave these set
       for (let d = 0; d < P.k; d++) {
         // the district's hex nearest its population-weighted centre
         let sx = 0, sy = 0, w = 0;
@@ -263,7 +267,7 @@ export async function start(ctx) {
         <p>${esc(P.name)} in ${P.k} districts: the largest gap from ${people(P.target)} is <b>${D.gapText(r.gap)}</b> (${r.balance} of ${D.BALANCE_PTS} for balance), and ${r.cut} neighbouring hex pairs are split (par ${P.par.cut}: ${r.shape} for shape).</p>
         ${districtRows(g.showPar ? P.par.plan : g.plan)}
         <div class="g-row"><button class="g-btn" data-act="par">${g.showPar ? "Show my map" : "Show par's map"}</button></div>
-        <div class="g-row"><button class="g-btn primary" data-act="share">Copy result</button><button class="g-btn" data-act="practice">Practice state</button><button class="g-btn" data-act="race-create" title="Race friends on the same state">Race friends</button>${g.mode !== "daily" ? `<button class="g-btn" data-act="daily">Today's state</button>` : ""}</div>
+        <div class="g-row"><button class="g-btn primary" data-act="share">Copy result</button><button class="g-btn" data-act="practice">Practice state</button><button class="g-btn" data-act="race-create" title="Race friends on the same state">Race friends</button><button class="g-btn" data-act="image" title="A PNG of your districts">Download image</button>${g.mode !== "daily" ? `<button class="g-btn" data-act="daily">Today's state</button>` : ""}</div>
         ${g.mode === "daily" ? nextDailyHtml("districts") : ""}${boardHtml()}${st && g.mode === "daily" ? `<p class="g-note">Days played ${st.played} · best ${st.best}</p>` : ""}${how()}`;
       return;
     }
@@ -301,6 +305,15 @@ export async function start(ctx) {
       case "undo": undo(); break;
       case "reset": if (!locked()) { g.plan = Int8Array.from(g.P.start); g.undo = []; changed(); } break;
       case "par": g.showPar = !g.showPar; refresh(); break;
+      case "image": {
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (const c of g.P.cells) { x0 = Math.min(x0, grid.cx(c)); x1 = Math.max(x1, grid.cx(c)); y0 = Math.min(y0, grid.cy(c)); y1 = Math.max(y1, grid.cy(c)); }
+        mapImage(app, { box: { x0: x0 - 60, y0: y0 - 60, x1: x1 + 60, y1: y1 + 60 }, overlays: myOverlays,
+          kicker: `Districts · ${g.mode === "daily" ? g.key : g.mode}`, title: `${g.P.name}: ${g.result.score} pts`,
+          sub: `${g.P.k} districts · largest gap ${D.gapText(g.result.gap)} · par ${g.result.par}` })
+          .then((b) => downloadBlob(b, `districts-${g.key || g.seed}.png`) || ctx.toast("Could not draw the image"));
+        break;
+      }
       case "share": navigator.clipboard?.writeText(`${share()}\n${location.origin}${location.pathname}#play=districts`).then(() => ctx.toast("Result copied"), () => ctx.toast("Could not copy")); break;
       case "practice": newGame("practice", Math.random().toString(36).slice(2, 8)); break;
       case "daily": newGame("daily", utcKey()); break;

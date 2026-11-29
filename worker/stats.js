@@ -45,6 +45,7 @@ export const DAILY_HISTORY = [
   ["bp", "guess_daily", "score", null],
   ["st", "settle_daily", "score", null],
   ["ds", "districts_daily", "score", null],
+  ["ms", "mystery_daily", "score", null],
 ];
 
 /** A player's results in one game, newest first: their own boards' rows plus merged ones for days they lack. */

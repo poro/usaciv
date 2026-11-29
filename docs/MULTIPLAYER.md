@@ -190,12 +190,12 @@ per IP per hour. Over the limit → 429 with `Retry-After`. A daily resubmission
   Metro? races (`start`, `progress`, `finish`, `room` broadcasts; 8 players; lobby-only joining; closes 30 minutes after
   the start), with `room.game` set. Which Metro? rooms keep `game: "whichMetro"` and their own endpoints.
 - The race plays the game's **practice** seed (`room.seed`). `progress {round, score}` is bounded per game and never
-  goes backwards; Pinpoint, Duel, Lens Detective, Metro Ranking, State Shapes and Ballpark also send their answers so
+  goes backwards; Pinpoint, Duel, Lens Detective, Metro Ranking, State Shapes, Ballpark and Mystery State also send their answers so
   far (the same field as their `finish`) and the room shows the score it computes from them, not the claimed one;
   Road Trip, Settle, Rail Link and Districts progress must carry `score: 0`. A `finish` after the 30 minutes is refused even if
   the room's alarm has not fired yet. `finish`
   carries `{guesses}` (Pinpoint: 1–8 hexes, scored round by round), `{answers}` (Duel: the streak over a 400-duel
-  practice run) `{order}` (Road Trip: 0–1000; an unfinished route scores 0) `{picks}` (Lens Detective: right picks among the rounds played) `{orders}` (Metro Ranking: points of the rankings played, 1–5) `{picks}` (State Shapes: right picks among the rounds played) `{sites}` (Settle: five settlements, scored against par; progress `round` = settlements placed), `{guesses}` (Ballpark: points of the questions answered) `{edges}` (Rail Link: a network joining all five metros, scored against par; progress `round` = metros joined) or `{plan}` (Districts: a district per hex, scored against par). The room scores it
+  practice run) `{order}` (Road Trip: 0–1000; an unfinished route scores 0) `{picks}` (Lens Detective: right picks among the rounds played) `{orders}` (Metro Ranking: points of the rankings played, 1–5) `{picks}` (State Shapes: right picks among the rounds played) `{sites}` (Settle: five settlements, scored against par; progress `round` = settlements placed), `{guesses}` (Ballpark: points of the questions answered) `{edges}` (Rail Link: a network joining all five metros, scored against par; progress `round` = metros joined) `{plan}` (Districts: a district per hex, scored against par) or `{guesses}` (Mystery State: state abbreviations, ending at the answer; 7 − guesses used). The room scores it
   (`worker/racegames.js`) and places players by score, then finish time.
 - Browser: `web/js/games/shared/race.js` (`makeRace`): create/join by `#play=<game>~race-<CODE>`, lobby with the
   link and the host's Start button, live standings at the top of the game's panel.
@@ -259,6 +259,14 @@ per IP per hour. Over the limit → 429 with `Retry-After`. A daily resubmission
   yours)), b = max(0, 1 − largest |pop − target| ÷ target ÷ 0.3). Par: best of eight hill-climbs. `POST
   /api/districts/daily {key, plan: [district per hex]}` → `{score, rank, total}`; `GET /api/districts/daily/:key`.
   Stats `ds`; merge and delete include `districts_daily` (migration 0015).
+
+### Mystery State daily
+
+- `web/js/games/mystery/sim/mystery.js` picks the day's state (one of the 48 contiguous, sorted by abbreviation) from
+  `mystery:<YYYY-MM-DD>` (UTC). Clues come from states.json (population, median_income, home_value, unemployment,
+  growth) and world.json (hex centres, borders). `POST /api/mystery/daily {key, guesses: [abbr…]}`: distinct states,
+  ending at the answer or after six misses → `{score (7 − guesses used, 0 if not found), rank, total}`; `GET
+  /api/mystery/daily/:key`. Stats `ms`; merge and delete include `mystery_daily` (migration 0016).
 
 ## Mainline versus (real time)
 

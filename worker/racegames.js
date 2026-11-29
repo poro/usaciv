@@ -11,6 +11,7 @@
 //   guess     finish {guesses: [number…]} → points of the questions answered (1–6, 0–100 each)
 //   link      finish {edges: [[a, b]…]}  → 1000 × (par ÷ cost)³ for a network joining all five metros (progress round = metros joined)
 //   districts finish {plan: [district per hex]} → balance + shape points (progress carries round 0)
+//   mystery   finish {guesses: [abbr…]}  → 7 − guesses used (0 if not found); progress sends the guesses so far (score 0)
 import { roundsFor, scoreGuess, ROUNDS as PP_ROUNDS, MAX_POINTS as PP_MAX } from "../web/js/games/pinpoint/sim/rounds.js";
 import { duelSequence, streakOf } from "../web/js/games/duel/sim/duel.js";
 import { tripFor, scoreTrip, STOPS } from "../web/js/games/trip/sim/trip.js";
@@ -31,10 +32,20 @@ import { scoreSites, practiceSeed as settlePractice, SITES as SETTLE_SITES, MAX_
 import { settleEnvFor, settleFor } from "./settle.js";
 import { scorePlan, practiceSeed as districtsPractice, MAX_SCORE as DISTRICTS_MAX } from "../web/js/games/districts/sim/districts.js";
 import { districtsEnvFor, districtsFor } from "./districts.js";
+import { mysteryAnswer, scoreMystery, practiceSeed as mysteryPractice, MAX_GUESSES as MYSTERY_MAX } from "../web/js/games/mystery/sim/mystery.js";
+import { mysteryPoolFor } from "./mystery.js";
 
 export const DUEL_RACE_LEN = 400;
 
 export const RACE_GAMES = {
+  mystery: {
+    partial: true, maxRound: MYSTERY_MAX, maxScore: MYSTERY_MAX,
+    async score(env, seed, m) {
+      const pool = await mysteryPoolFor(env);
+      const r = scoreMystery(pool, mysteryAnswer(pool, mysteryPractice(seed)), m?.guesses, { partial: true });
+      return r.error ? r : { score: r.score, round: r.used };
+    },
+  },
   districts: {
     maxRound: 1, maxScore: DISTRICTS_MAX,
     async score(env, seed, m) {

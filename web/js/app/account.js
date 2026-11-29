@@ -84,6 +84,7 @@ export function initAccount({ toast } = {}) {
         ${dailyRow("Ballpark", st.bp, "", "#play=guess")}
         ${dailyRow("Settle", st.st, "", "#play=settle")}
         ${dailyRow("Districts", st.ds, "", "#play=districts")}
+        ${dailyRow("Mystery State", st.ms, "", "#play=mystery", (x) => `${x}/6`)}
         ${dailyRow("Founders daily", st.fd, "", "#play=founders~daily")}
         ${dailyRow("Mainline daily", st.md, "", "#play=mainline~daily", (bp) => `${bp >= 0 ? "+" : ""}${(bp / 100).toFixed(2)}%`)}
       </tbody></table>
