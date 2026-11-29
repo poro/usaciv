@@ -23,7 +23,14 @@ try {
       if (m.room.status === "lobby" && rooms.length === 1) ws.send(JSON.stringify({ t: "start" }));
       else if (m.room.status === "live" && !m.room.players[0].done) {
         const rs = R.rankRounds(pool, R.practiceSeed(m.room.seed));
-        ws.send(JSON.stringify({ t: "finish", orders: rs.slice(0, 3).map((r) => r.order) }));
+        if (m.room.players[0].round === 0) {
+          // a claimed score is ignored; the answers so far are scored by the room (expect round 1, score 100)
+          ws.send(JSON.stringify({ t: "progress", round: 1, score: 500 }));
+          setTimeout(() => ws.send(JSON.stringify({ t: "progress", round: 1, score: 0, orders: rs.slice(0, 1).map((r) => r.order) })), 400);
+        } else {
+          console.log("progress (expect [1,100])", JSON.stringify([m.room.players[0].round, m.room.players[0].score]));
+          ws.send(JSON.stringify({ t: "finish", orders: rs.slice(0, 3).map((r) => r.order) }));
+        }
       } else if (m.room.status === "done") res();
     };
     ws.onerror = rej;
