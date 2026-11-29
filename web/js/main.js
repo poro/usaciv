@@ -917,7 +917,7 @@ async function main() {
     }
   }
   const pointers = new Map(); // pointerId -> {x, y}
-  let drag = null; // {moved}
+  let drag = null; // {moved, paint}
   let pinch = null; // {dist, cx, cy}
   let lastTap = null; // {t, x, y}
   let pendingTap = 0;
@@ -961,8 +961,10 @@ async function main() {
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try { canvas.setPointerCapture(e.pointerId); } catch { /* synthetic events */ }
     cam.stop();
-    if (pointers.size === 1) drag = { moved: 0 };
+    // A game may take a one-finger drag to paint hexes (a "paintstart" handler returning true); two fingers still pan.
+    if (pointers.size === 1) drag = { moved: 0, paint: events.has("paintstart") && events.emit("paintstart", { cell: cellAt(e.clientX, e.clientY) }) };
     else if (pointers.size === 2) {
+      if (drag?.paint) events.emit("paintend", {});
       drag = { moved: 99 }; // a two-finger gesture is never a tap
       const [a, b] = [...pointers.values()];
       pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 };
@@ -990,6 +992,11 @@ async function main() {
       requestDraw();
       return;
     }
+    if (drag?.paint) {
+      drag.moved += Math.abs(dx) + Math.abs(dy);
+      events.emit("paintmove", { cell: cellAt(e.clientX, e.clientY) });
+      return;
+    }
     if (drag) {
       drag.moved += Math.abs(dx) + Math.abs(dy);
       if (drag.moved > 4) {
@@ -1006,6 +1013,7 @@ async function main() {
     if (gestureZoom && pointers.size < 2) { gestureZoom = false; requestDraw(); } // render the settled zoom
     if (pointers.size > 0) return;
     canvas.classList.remove("dragging");
+    if (drag?.paint) events.emit("paintend", {});
     const wasTap = drag && drag.moved <= 4;
     drag = null;
     if (!wasTap) return;
@@ -1062,6 +1070,7 @@ async function main() {
     pointers.delete(e.pointerId);
     pinch = null;
     if (gestureZoom) { gestureZoom = false; requestDraw(); }
+    if (drag?.paint) events.emit("paintend", {});
     drag = null;
     canvas.classList.remove("dragging");
   });

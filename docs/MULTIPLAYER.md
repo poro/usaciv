@@ -192,10 +192,10 @@ per IP per hour. Over the limit → 429 with `Retry-After`. A daily resubmission
 - The race plays the game's **practice** seed (`room.seed`). `progress {round, score}` is bounded per game and never
   goes backwards; Pinpoint, Duel, Lens Detective, Metro Ranking, State Shapes and Ballpark also send their answers so
   far (the same field as their `finish`) and the room shows the score it computes from them, not the claimed one;
-  Road Trip, Settle and Rail Link progress must carry `score: 0`. A `finish` after the 30 minutes is refused even if
+  Road Trip, Settle, Rail Link and Districts progress must carry `score: 0`. A `finish` after the 30 minutes is refused even if
   the room's alarm has not fired yet. `finish`
   carries `{guesses}` (Pinpoint: 1–8 hexes, scored round by round), `{answers}` (Duel: the streak over a 400-duel
-  practice run) `{order}` (Road Trip: 0–1000; an unfinished route scores 0) `{picks}` (Lens Detective: right picks among the rounds played) `{orders}` (Metro Ranking: points of the rankings played, 1–5) `{picks}` (State Shapes: right picks among the rounds played) `{sites}` (Settle: five settlements, scored against par; progress `round` = settlements placed), `{guesses}` (Ballpark: points of the questions answered) or `{edges}` (Rail Link: a network joining all five metros, scored against par; progress `round` = metros joined). The room scores it
+  practice run) `{order}` (Road Trip: 0–1000; an unfinished route scores 0) `{picks}` (Lens Detective: right picks among the rounds played) `{orders}` (Metro Ranking: points of the rankings played, 1–5) `{picks}` (State Shapes: right picks among the rounds played) `{sites}` (Settle: five settlements, scored against par; progress `round` = settlements placed), `{guesses}` (Ballpark: points of the questions answered) `{edges}` (Rail Link: a network joining all five metros, scored against par; progress `round` = metros joined) or `{plan}` (Districts: a district per hex, scored against par). The room scores it
   (`worker/racegames.js`) and places players by score, then finish time.
 - Browser: `web/js/games/shared/race.js` (`makeRace`): create/join by `#play=<game>~race-<CODE>`, lobby with the
   link and the host's Start button, live standings at the top of the game's panel.
@@ -249,6 +249,16 @@ per IP per hour. Over the limit → 429 with `Retry-After`. A daily resubmission
   six around it (region hexes only); settlements stand 3+ hexes apart. Par: greedy (best circle first). Score = 1000 ×
   people ÷ par's. `POST /api/settle/daily {key, sites: [cell × 5]}` → `{score, rank, total}`; `GET
   /api/settle/daily/:key`. Stats `st`; merge and delete include `settle_daily` (migration 0013).
+
+### Districts daily
+
+- `web/js/games/districts/sim/districts.js` picks the day's state from `districts:<YYYY-MM-DD>` (UTC) among the
+  states with 38–200 hexes in one piece (the largest connected group; islands left out) and a K of 5, 4 or 3. People
+  per hex are Settle's, rounded. A plan lists a district (0..K−1) for each of the state's hexes in ascending cell
+  order; every district must be one non-empty piece. Score = round(700 × b²) + round(300 × min(1.25, par split pairs ÷
+  yours)), b = max(0, 1 − largest |pop − target| ÷ target ÷ 0.3). Par: best of eight hill-climbs. `POST
+  /api/districts/daily {key, plan: [district per hex]}` → `{score, rank, total}`; `GET /api/districts/daily/:key`.
+  Stats `ds`; merge and delete include `districts_daily` (migration 0015).
 
 ## Mainline versus (real time)
 
@@ -428,7 +438,7 @@ while non-zero. Attestation is "none": a passkey is trusted because a signed-in 
 |---|---|---|
 | `GET /api/auth/config` | | → `{passkeys, link, google, apple, email}` |
 | `GET /api/account` | ✓ | → `{id, name, created, passkeys: [{id, name, created, lastUsed}], identities: [{provider, email, created}], devices, secured, thisDevice: "device"\|"session"}` |
-| `GET /api/account/stats` | ✓ | → `{wm: {played, best, avg, streak, recent}, fd: {…same}, ml: [{scenario, uplift, year, seed, rank, total}]}`; streaks count days in a row ending today or yesterday (UTC) |
+| `GET /api/account/stats` | ✓ | → `{wm: {played, best, avg, streak, recent}, fd: {…same}, ml: [{scenario, uplift, year, seed, rank, total}]}`; streaks count days in a row ending today or yesterday (UTC); `any: {days, streak, longest}` counts days with any daily |
 | `DELETE /api/account` | ✓ | `{confirm: <nickname>}` → `{ok}` |
 | `POST /api/auth/passkey/register/options` | ✓ | → `{challengeId, publicKey}` (WebAuthn creation options, binary fields base64url). Counts as a write |
 | `POST /api/auth/passkey/register` | ✓ | `{challengeId, credential: {id, clientDataJSON, attestationObject, transports}, name?}` → `{passkey}` (201; 409 if already saved) |

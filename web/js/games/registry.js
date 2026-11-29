@@ -105,6 +105,16 @@ export const GAMES = [
     load: () => import("./settle/index.js"),
   },
   {
+    id: "districts",
+    group: "daily",
+    title: "Districts",
+    tagline: "Split a real state into districts of equal population. Drag the borders, keep every district in one piece, beat par.",
+    players: "Single player · daily",
+    minutes: "3–5 min",
+    icon: "🗳️",
+    load: () => import("./districts/index.js"),
+  },
+  {
     id: "mainline",
     group: "strategy",
     title: "Mainline",

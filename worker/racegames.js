@@ -10,6 +10,7 @@
 //   settle    finish {sites: [cell × 5]} → 1000 × people reached ÷ par's (progress round = settlements placed)
 //   guess     finish {guesses: [number…]} → points of the questions answered (1–6, 0–100 each)
 //   link      finish {edges: [[a, b]…]}  → 1000 × (par ÷ cost)³ for a network joining all five metros (progress round = metros joined)
+//   districts finish {plan: [district per hex]} → balance + shape points (progress carries round 0)
 import { roundsFor, scoreGuess, ROUNDS as PP_ROUNDS, MAX_POINTS as PP_MAX } from "../web/js/games/pinpoint/sim/rounds.js";
 import { duelSequence, streakOf } from "../web/js/games/duel/sim/duel.js";
 import { tripFor, scoreTrip, STOPS } from "../web/js/games/trip/sim/trip.js";
@@ -28,10 +29,19 @@ import { guessRounds, scoreGuesses, practiceSeed as guessPractice, ROUNDS as GUE
 import { guessPoolFor } from "./guess.js";
 import { scoreSites, practiceSeed as settlePractice, SITES as SETTLE_SITES, MAX_SCORE as SETTLE_MAX } from "../web/js/games/settle/sim/settle.js";
 import { settleEnvFor, settleFor } from "./settle.js";
+import { scorePlan, practiceSeed as districtsPractice, MAX_SCORE as DISTRICTS_MAX } from "../web/js/games/districts/sim/districts.js";
+import { districtsEnvFor, districtsFor } from "./districts.js";
 
 export const DUEL_RACE_LEN = 400;
 
 export const RACE_GAMES = {
+  districts: {
+    maxRound: 1, maxScore: DISTRICTS_MAX,
+    async score(env, seed, m) {
+      const r = scorePlan(districtsFor(await districtsEnvFor(env), districtsPractice(seed)), m?.plan);
+      return r.error ? r : { score: Math.min(DISTRICTS_MAX, r.score), round: 1 };
+    },
+  },
   settle: {
     maxRound: SETTLE_SITES, maxScore: SETTLE_MAX,
     async score(env, seed, m) {
@@ -122,7 +132,7 @@ export function cleanRaceProgress(game, m) {
 /**
  * A progress message → {round, clues, score} to show in the standings, or null to ignore it. Games marked `partial`
  * send their answers so far (the same fields as their finish) and the server scores them, so a live score can't be
- * made up; the others (trip, link, settle) only score when finished, so their progress carries a round and score 0.
+ * made up; the others (trip, link, settle, districts) only score when finished, so their progress carries a round and score 0.
  * Progress never goes backwards.
  */
 export async function raceProgress(env, game, seed, m, prev = {}) {

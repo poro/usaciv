@@ -14,3 +14,4 @@
 .lk-nick input { font: inherit; padding: 4px 6px; background: #0d1520; color: var(--ink); border: 1px solid var(--line); border-radius: 4px; }
 .lk-how { margin-top: 14px; font-size: 12.5px; color: var(--ink-dim); }
 .lk-how summary { cursor: pointer; }
+.lk .g-btn.on { border-color: #ff7a60; color: #ffb0a0; }

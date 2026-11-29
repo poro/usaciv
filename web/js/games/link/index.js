@@ -39,6 +39,48 @@ export async function start(ctx) {
   const cost = () => K.networkCost(L, edges()).cost || 0;
   const joined = () => (edges().length ? K.connectedCount(g.puzzle.cells, edges()) : 1);
   const termAt = (cell) => g.puzzle.cells.indexOf(cell);
+  /**
+   * The stretch of your track through `cell`: from the clicked hex both ways along hexes with exactly two links, up to
+   * a junction, a dead end or a metro. → [[a, b]…] (the edges to remove) or null when `cell` is not on your track.
+   */
+  function stretchAt(cell) {
+    const adj = new Map();
+    for (const [a, b] of edges()) { (adj.get(a) || adj.set(a, []).get(a)).push(b); (adj.get(b) || adj.set(b, []).get(b)).push(a); }
+    if (!adj.has(cell)) {
+      const near = hexmap.within(cell, 1, (c) => adj.has(c)).sort((a, b) => a - b)[0];
+      if (near == null) return null;
+      cell = near;
+    }
+    const through = (c) => adj.get(c).length === 2 && termAt(c) < 0;
+    const out = [], seen = new Set();
+    const walk = (from, to) => {
+      for (;;) {
+        const k = from < to ? from * 65536 + to : to * 65536 + from;
+        if (seen.has(k)) return;
+        seen.add(k); out.push([from, to]);
+        if (!through(to)) return;
+        const next = adj.get(to).find((x) => x !== from);
+        from = to; to = next;
+      }
+    };
+    // a hex in the middle of a stretch walks both ways; a junction, metro or end takes the one link nearest the pointer
+    if (through(cell)) for (const n of adj.get(cell)) walk(cell, n);
+    else walk(cell, adj.get(cell).slice().sort((a, b) => a - b)[0]);
+    return out;
+  }
+  function cut(cell) {
+    const st = stretchAt(cell);
+    g.cutting = false;
+    if (!st) { ctx.toast("Click on your track to remove a stretch"); refresh(); return; }
+    const gone = new Set(st.map(([a, b]) => (a < b ? a * 65536 + b : b * 65536 + a)));
+    g.segs = g.segs.map((seg) => seg.filter(([a, b]) => !gone.has(a < b ? a * 65536 + b : b * 65536 + a))).filter((seg) => seg.length);
+    if (g.anchor != null && !onNetwork().has(g.anchor) && termAt(g.anchor) < 0) g.anchor = null;
+    preview = null;
+    save();
+    ctx.toast(`Removed ${st.length} link${st.length === 1 ? "" : "s"}`);
+    if (g.mode === "race") race.progress({ round: joined(), score: 0 });
+    refresh();
+  }
 
   function newGame(mode, seedOrKey) {
     const puzzle = K.linkPuzzle(pool, L, mode === "daily" ? K.dailySeed(seedOrKey) : K.practiceSeed(seedOrKey));
@@ -82,6 +124,7 @@ export async function start(ctx) {
   }
   function click(cell) {
     if (locked() || cell == null || cell < 0) return;
+    if (g.cutting) { cut(cell); return; }
     if (g.anchor == null) {
       // a click near a metro or your track starts there (the nearest within two hexes)
       const net = onNetwork();
@@ -109,6 +152,7 @@ export async function start(ctx) {
     save();
     refresh();
   }
+  function toggleCut() { if (locked() || (!g.cutting && !g.segs.length)) return; g.cutting = !g.cutting; g.anchor = null; preview = null; refresh(); }
   function clearAll() { if (locked()) return; g.segs = []; g.anchor = null; preview = null; save(); refresh(); }
   function finish() {
     if (locked() || joined() < K.TERMINALS) return;
@@ -143,6 +187,10 @@ export async function start(ctx) {
         line(c, es);
         c.strokeStyle = "rgba(20,12,4,.75)"; c.lineWidth = 8 / s; c.stroke();
         c.strokeStyle = TRACK; c.lineWidth = 4.5 / s; c.stroke();
+      }
+      if (g.cutting && hover != null) {
+        const st = stretchAt(hover);
+        if (st) { line(c, st); c.strokeStyle = "rgba(255,90,70,.95)"; c.lineWidth = 6 / s; c.stroke(); }
       }
       if (preview && preview.cells.length > 1) {
         c.beginPath();
@@ -190,6 +238,7 @@ export async function start(ctx) {
     },
   });
   ctx.on("hover", (h) => {
+    if (g?.cutting && !locked()) { const cell = h?.cell ?? -1; if (cell !== hover) { hover = cell >= 0 ? cell : null; app.requestDraw?.(); } return; }
     if (!g || locked() || g.anchor == null) { if (preview) { preview = null; app.requestDraw?.(); } return; }
     const cell = h?.cell ?? -1;
     if (cell === hover) return;
@@ -254,8 +303,8 @@ export async function start(ctx) {
     const est = j === K.TERMINALS ? K.scoreFor(g.par.cost, c) : null;
     body.innerHTML = `${head}<p class="lk-q">Join all five metros by rail, as cheaply as you can.</p>${list}
       <div class="lk-stats"><div class="g-stat"><b>${c}</b><span>cr spent</span></div><div class="g-stat"><b>${j}/${K.TERMINALS}</b><span>joined</span></div><div class="g-stat"><b>${est ?? "–"}</b><span>score</span></div></div>
-      <p class="g-note lk-hint">${g.anchor == null ? "Click a gold metro (or your track) to build from it." : `Building from ${termAt(g.anchor) >= 0 ? esc(names[termAt(g.anchor)]) : "your track"}: click anywhere to lay the cheapest track there. Click the start again (or Esc) to stop.`}</p>
-      <div class="g-row"><button class="g-btn primary" data-act="finish" ${j === K.TERMINALS ? "" : "disabled"}>Finish <kbd>⏎</kbd></button><button class="g-btn" data-act="undo" ${g.segs.length ? "" : "disabled"}>Undo <kbd>⌫</kbd></button><button class="g-btn" data-act="clear" ${g.segs.length ? "" : "disabled"}>Clear</button></div>
+      <p class="g-note lk-hint">${g.cutting ? "Click a stretch of your track (red) to remove it, up to the next junction or metro. Press X again to cancel." : g.anchor == null ? "Click a gold metro (or your track) to build from it." : `Building from ${termAt(g.anchor) >= 0 ? esc(names[termAt(g.anchor)]) : "your track"}: click anywhere to lay the cheapest track there. Click the start again (or Esc) to stop.`}</p>
+      <div class="g-row"><button class="g-btn primary" data-act="finish" ${j === K.TERMINALS ? "" : "disabled"}>Finish <kbd>⏎</kbd></button><button class="g-btn" data-act="undo" ${g.segs.length ? "" : "disabled"}>Undo <kbd>⌫</kbd></button><button class="g-btn${g.cutting ? " on" : ""}" data-act="cut" ${g.segs.length ? "" : "disabled"} title="Then click a stretch of your track to remove it">✂ Remove <kbd>X</kbd></button><button class="g-btn" data-act="clear" ${g.segs.length ? "" : "disabled"}>Clear</button></div>
       ${how()}`;
   }
   const how = () => `<details class="lk-how"><summary>How it works</summary><p>Costs are Mainline's: each link between
@@ -276,6 +325,7 @@ export async function start(ctx) {
       case "finish": finish(); break;
       case "undo": undo(); break;
       case "clear": clearAll(); break;
+      case "cut": toggleCut(); break;
       case "share": navigator.clipboard?.writeText(`${share()}\n${location.origin}${location.pathname}#play=link`).then(() => ctx.toast("Result copied"), () => ctx.toast("Could not copy")); break;
       case "practice": newGame("practice", Math.random().toString(36).slice(2, 8)); break;
       case "daily": newGame("daily", utcKey()); break;
@@ -285,6 +335,7 @@ export async function start(ctx) {
   ctx.onKey((e, k) => {
     if (!g || g.done) return false;
     if (k === "Backspace" || k === "z") { undo(); return true; }
+    if (k === "x" || k === "X") { toggleCut(); return true; }
     if (k === "Enter" && e.target?.tagName !== "BUTTON") { finish(); return true; }
     return false;
   });
@@ -301,7 +352,7 @@ export async function start(ctx) {
   net.available().then((ok) => { online.avail = !!ok; if (ok && g?.done && g.mode === "daily") postDaily(); else refresh(); });
   return {
     stop() {},
-    onEscape: () => { if (g && g.anchor != null) { g.anchor = null; preview = null; refresh(); } return true; },
+    onEscape: () => { if (g && (g.anchor != null || g.cutting)) { g.anchor = null; g.cutting = false; preview = null; refresh(); } return true; },
     param: () => (race.active ? `race-${race.code}` : g?.mode === "practice" ? `p-${g.seed}` : null),
   };
 }

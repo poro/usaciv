@@ -3,6 +3,14 @@ import { json, requirePlayer } from "./http.js";
 import { utcToday } from "./rules.js";
 
 
+/** The longest run of consecutive days among date keys. */
+export function longestStreak(keys) {
+  const days = [...new Set(keys)].map((k) => Date.parse(`${k}T00:00:00Z`) / 86400000).filter(Number.isFinite).sort((a, b) => a - b);
+  let best = 0, run = 0;
+  days.forEach((d, i) => { run = i && d === days[i - 1] + 1 ? run + 1 : 1; if (run > best) best = run; });
+  return best;
+}
+
 /** Days in a row, ending today or yesterday (UTC), among date keys. */
 export function streak(keys, today) {
   const set = new Set(keys);
@@ -36,6 +44,7 @@ export const DAILY_HISTORY = [
   ["lk", "link_daily", "score", null],
   ["bp", "guess_daily", "score", null],
   ["st", "settle_daily", "score", null],
+  ["ds", "districts_daily", "score", null],
 ];
 
 /** A player's results in one game, newest first: their own boards' rows plus merged ones for days they lack. */
@@ -71,5 +80,8 @@ export async function accountStats(request, env) {
   };
 
   const out = Object.fromEntries(DAILY_HISTORY.map(([code], i) => [code, sum(hist[i].results || [])]));
-  return json({ ...out, ml: ml.results || [] });
+  // any daily at all: the days with at least one finished daily (Which Metro? counts by the player's local date)
+  const anyKeys = hist.flatMap((h) => (h.results || []).map((r) => r.key));
+  const any = { days: new Set(anyKeys).size, streak: streak(anyKeys, today), longest: longestStreak(anyKeys) };
+  return json({ ...out, any, ml: ml.results || [] });
 }

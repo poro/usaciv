@@ -15,6 +15,7 @@ the map, lenses, City View and Advisors. On top of it sit **game modes** that pl
 | **Metro Ranking** | Five real metros, one statistic: put them in order, highest first | Single player, daily 5 + practice; daily board, races | |
 | **State Shapes** | A state's outline on the hex map, alone: which one is it? | Single player, daily 8 + practice; daily board, races | |
 | **Settle** | One region, its real cities hidden: place five settlements where the most people live | Single player, daily region + practice; daily board, races | |
+| **Districts** | Split a real state into 3–5 districts of equal population; drag the borders, keep each district in one piece | Single player, daily state + practice; daily board, races | |
 | **Ballpark** | Estimate real numbers on a slider: metro statistics and distances | Single player, daily 6 + practice; daily board, races | |
 | **Rail Link** | Join five real metros with the cheapest rail network you can find; beat par | Single player, daily puzzle + practice; daily board, races | |
 | **Mainline** | Lay rail across the real map, 2026→2050. Real freight is demand and real disaster risk is the enemy | Single player vs. "baseline America" | AI rival companies; online versus; co-op with one region each |
@@ -181,9 +182,25 @@ labels the answer and each wrong guess on the map.
   sit in its city. Score = 1000 × your people ÷ par's (greedy). Practice, races; the server scores the sites
   (`/api/settle/daily`).
 
+## New mode: Districts, and polish (2026-11-29)
+
+- `web/js/games/districts/`: a redistricting puzzle. One of 34 mid-sized states (38–200 hexes; K = 5, 4 or 3, the
+  most K for which no single hex holds more than 0.85 ÷ K of the people) starts split into K stripes of equal hex
+  count, so the city districts are far too big. Drag from a district into its neighbour's hexes to move the border
+  (one-finger drag paints; two fingers still pan; a new `paintstart` / `paintmove` / `paintend` map hook in main.js),
+  or tap a district and then tap hexes next to it. A move is refused if it would split the district it leaves, so
+  every plan is K connected districts. Score = balance (700 × b², b = 1 − largest gap ÷ 30%) + shape (300 × par's
+  split neighbour pairs ÷ yours, capped at 1.25×). Par: hill-climbing from eight stripe maps (balance, then shape);
+  states whose par can't get within 5% are passed over. Practice, races; the server scores the plan
+  (`/api/districts/daily`).
+- Rail Link: **✂ Remove** (X) takes out a whole stretch of your track, from the hex you click to the next junction,
+  dead end or metro.
+- Account record: a streak across **all** dailies (days in a row with at least one daily finished), the longest such
+  run and the days played.
+
 ## Races for the short games (2026-11-27)
 
-- Pinpoint, Metro Duel, Road Trip, Lens Detective, Metro Ranking, State Shapes, Rail Link, Ballpark and Settle have **Race friends**: a room by link (up to 8), the host starts it, everyone plays
+- Pinpoint, Metro Duel, Road Trip, Lens Detective, Metro Ranking, State Shapes, Rail Link, Ballpark, Settle and Districts have **Race friends**: a room by link (up to 8), the host starts it, everyone plays
   the same practice puzzle at once with live standings, and the room scores each finish itself. It is the Which
   Metro? race room (`RaceRoom`), now game-aware, with scorers in `worker/racegames.js` and one shared browser
   controller (`web/js/games/shared/race.js`).

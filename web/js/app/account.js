@@ -71,6 +71,7 @@ export function initAccount({ toast } = {}) {
     const ml = st.ml.map((r) => `<li><b>${esc(scenarioById(r.scenario)?.name || r.scenario)}</b> ${pct(r.uplift)} GDP · #${r.rank} of ${r.total}</li>`).join("");
     return `
       <h3>Your record</h3>
+      ${st.any?.days ? `<p class="acct-any">🔥 <b>${st.any.streak}</b>-day streak of dailies <span class="g-note">· longest ${st.any.longest} · ${st.any.days} day${st.any.days === 1 ? "" : "s"} played</span></p>` : ""}
       <table class="acct-stats"><thead><tr><th></th><th>Days</th><th>Best</th><th>Average</th><th>Streak</th></tr></thead><tbody>
         ${dailyRow("Which Metro?", st.wm, "", "#play=whichMetro")}
         ${dailyRow("Pinpoint", st.pp, "", "#play=pinpoint")}
@@ -82,6 +83,7 @@ export function initAccount({ toast } = {}) {
         ${dailyRow("Rail Link", st.lk, "", "#play=link")}
         ${dailyRow("Ballpark", st.bp, "", "#play=guess")}
         ${dailyRow("Settle", st.st, "", "#play=settle")}
+        ${dailyRow("Districts", st.ds, "", "#play=districts")}
         ${dailyRow("Founders daily", st.fd, "", "#play=founders~daily")}
         ${dailyRow("Mainline daily", st.md, "", "#play=mainline~daily", (bp) => `${bp >= 0 ? "+" : ""}${(bp / 100).toFixed(2)}%`)}
       </tbody></table>
