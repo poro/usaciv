@@ -164,7 +164,12 @@ test("passkey: register on device 1, sign in on device 2, scores merge", async (
   assert.equal((await h.call("GET", "/api/player", { token: guest.token })).status, 401);
   assert.equal((await h.call("GET", "/api/account", { token: d2 })).data.thisDevice, "session");
   const daily = (await h.env.DB.prepare("SELECT key, score FROM wm_daily WHERE player = ? ORDER BY key").bind(ann.id).all()).results;
-  assert.deepEqual(daily, [{ key: "2020-01-01", score: 18 }, { key: "2020-01-02", score: 20 }], "the account's daily wins a clash; today's stays behind");
+  assert.deepEqual(daily, [{ key: "2020-01-02", score: 20 }], "merged results never enter a board (no picking the best throwaway player later)");
+  const merged = (await h.env.DB.prepare("SELECT game, key, score FROM merged_daily WHERE player = ? ORDER BY key").bind(ann.id).all()).results;
+  assert.deepEqual(merged, [{ game: "wm", key: "2020-01-01", score: 18 }, { game: "wm", key: "2020-01-02", score: 25 }], "closed days only; today's stays behind");
+  const rec = (await h.call("GET", "/api/account/stats", { token: d2 })).data.wm;
+  assert.deepEqual(rec.recent, [{ key: "2020-01-02", score: 20 }, { key: "2020-01-01", score: 18 }], "the record has both days; the account's own result wins a clash");
+  assert.equal(rec.played, 2);
   const runs = (await h.env.DB.prepare("SELECT scenario, uplift, seed FROM ml_runs WHERE player = ? ORDER BY scenario").bind(ann.id).all()).results;
   assert.deepEqual(runs, [{ scenario: "rust", uplift: 0.5, seed: "s3" }, { scenario: "texas", uplift: 2.5, seed: "s2" }], "the better run wins");
   assert.equal((await h.env.DB.prepare("SELECT COUNT(*) n FROM players").first()).n, 1);

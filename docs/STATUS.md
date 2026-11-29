@@ -6,7 +6,7 @@ A snapshot for picking the work up again. The feature history is in [ROADMAP.md]
 ## Live
 
 https://usaciv.mark-ollila.workers.dev: the `main` branch as of the last commit, deployed by hand (see below). D1
-migrations 0001–0013 are applied to the remote database.
+migrations 0001–0014 are applied to the remote database.
 
 ## What's in the Play menu (12 modes)
 
@@ -40,7 +40,11 @@ reviewed for validation, cost and account merge/delete coverage. Fixed: Settle a
 1.5× par); a race finish that waited on a data load could be overtaken by a second finish. Checked and fine: inputs are
 bounded (16 KB bodies, 32 KB race messages); Rail Link's par takes about 17 ms per puzzle (cached per seed) and a
 worst-case 3,000-link submission about 5 ms; 3,000 practice seeds per game build without errors; every new table is
-covered by merge, delete, stats and `/api/today`. Known and accepted: the sims and data are public, so a determined
+covered by merge, delete, stats and `/api/today`. A second, cross-model review (OpenAI Codex, read-only) then found
+three more, all fixed: an old daily could be cherry-picked onto a board through an account merge (merged dailies now go
+to the account's record only, `merged_daily`); a race finish was accepted after the 30 minutes if the alarm ran late;
+live race scores were self-reported (the six games that can score partial answers now send them and the room scores
+them). Known and accepted: the sims and data are public, so a determined
 player can compute any day's answers; the boards trust that, as the older dailies always have.
 
 ## Waiting on the owner

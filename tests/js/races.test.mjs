@@ -71,9 +71,14 @@ test("Pinpoint race: the room scores the guesses, partial finishes count, places
   const grid = makeHexMap(Dt("world")).grid;
   const pool = P.buildPool({ cities: Dt("cities"), resources: Dt("resources"), wonders: Dt("wonders"), infrastructure: Dt("infrastructure") }, grid);
   const rounds = P.roundsFor(pool, "pinpoint-practice:abc123");
-  await say(B, { t: "progress", round: 3, score: 2500 });
-  assert.equal(r.room.players[1].score, 2500);
-  await say(B, { t: "progress", round: 99, score: 1 }); // out of bounds: ignored
+  const progress = async (ws, m) => { r.lastProgress.clear(); await say(ws, { t: "progress", ...m }); }; // skip the 250 ms throttle
+  await progress(B, { round: 3, score: 2500 }); // a claimed score with no answers: ignored
+  assert.equal(r.room.players[1].score, 0);
+  await progress(B, { round: 3, score: 0, guesses: rounds.slice(0, 3).map((p) => p.cell) }); // the server scores the answers
+  assert.deepEqual([r.room.players[1].round, r.room.players[1].score], [3, 3000]);
+  await progress(B, { round: 2, score: 2000, guesses: rounds.slice(0, 2).map((p) => p.cell) }); // backwards: ignored
+  assert.equal(r.room.players[1].round, 3);
+  await progress(B, { round: 99, score: 1 }); // out of bounds: ignored
   await say(A, { t: "finish", guesses: rounds.map((p) => p.cell) });
   assert.equal(r.room.players[0].score, 8000);
   assert.equal(r.room.players[0].place, 1);
@@ -83,6 +88,28 @@ test("Pinpoint race: the room scores the guesses, partial finishes count, places
   assert.deepEqual(A.last().players.map((p) => [p.name, p.score, p.place]), [["Ann", 8000, 1], ["Bob", 4000, 2]]);
   await say(A, { t: "finish", guesses: [1] });
   assert.match(A.errors().at(-1), /over|already/);
+});
+
+test("a finish after the race's time is up is refused, even when the alarm has not fired yet", async () => {
+  const { r, sock, say } = await room("rank");
+  const A = sock("a", "Ann");
+  await say(A, { t: "start" });
+  r.room.startedAt = Date.now() - 31 * 60_000;
+  await say(A, { t: "finish", orders: [[1, 2, 3, 4, 5]] });
+  assert.match(A.errors().at(-1), /over/);
+  assert.equal(r.room.status, "done");
+  assert.equal(r.room.players[0].score, 0);
+});
+
+test("progress for games that only score at the end (trip, link, settle) must carry score 0", async () => {
+  const { r, sock, say } = await room("settle");
+  const A = sock("a", "Ann");
+  await say(A, { t: "start" });
+  await say(A, { t: "progress", round: 2, score: 900 });
+  assert.equal(r.room.players[0].round, 0);
+  r.lastProgress.clear();
+  await say(A, { t: "progress", round: 2, score: 0 });
+  assert.equal(r.room.players[0].round, 2);
 });
 
 test("Duel and Road Trip races score streaks and routes", async () => {

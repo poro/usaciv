@@ -19,21 +19,38 @@ export function streak(keys, today) {
   return n;
 }
 
+/**
+ * The daily games in the account record: [stats code, table, score expression, extra column or null]. The merge in
+ * worker/auth.js copies an anonymous player's old results into merged_daily with the same codes and expressions.
+ */
+export const DAILY_HISTORY = [
+  ["wm", "wm_daily", "score", null],
+  ["fd", "fd_daily", "score", "towns"],
+  ["md", "ml_daily", "ROUND(uplift * 10000)", "scenario"],
+  ["pp", "pp_daily", "score", null],
+  ["dl", "duel_daily", "streak", null],
+  ["tr", "trip_daily", "score", null],
+  ["ld", "lens_daily", "score", null],
+  ["rk", "rank_daily", "score", null],
+  ["sh", "shapes_daily", "score", null],
+  ["lk", "link_daily", "score", null],
+  ["bp", "guess_daily", "score", null],
+  ["st", "settle_daily", "score", null],
+];
+
+/** A player's results in one game, newest first: their own boards' rows plus merged ones for days they lack. */
+const historyQuery = (env, id, [code, table, expr, extra]) => env.DB.prepare(
+  `SELECT key, ${expr} AS score${extra ? `, ${extra}` : ""} FROM ${table} WHERE player = ?1
+   UNION ALL
+   SELECT key, score${extra ? `, extra AS ${extra}` : ""} FROM merged_daily
+     WHERE player = ?1 AND game = ?2 AND key NOT IN (SELECT key FROM ${table} WHERE player = ?1)
+   ORDER BY key DESC LIMIT 400`,
+).bind(id, code).all();
+
 export async function accountStats(request, env) {
   const me = await requirePlayer(env, request);
-  const [wm, fd, md, pp, dl, tr, ld, rk, sh, lk, bp, st, ml] = await Promise.all([
-    env.DB.prepare("SELECT key, score FROM wm_daily WHERE player = ? ORDER BY key DESC LIMIT 400").bind(me.id).all(),
-    env.DB.prepare("SELECT key, score, towns FROM fd_daily WHERE player = ? ORDER BY key DESC LIMIT 400").bind(me.id).all(),
-    env.DB.prepare("SELECT key, ROUND(uplift * 10000) AS score, scenario FROM ml_daily WHERE player = ? ORDER BY key DESC LIMIT 400").bind(me.id).all(),
-    env.DB.prepare("SELECT key, score FROM pp_daily WHERE player = ? ORDER BY key DESC LIMIT 400").bind(me.id).all(),
-    env.DB.prepare("SELECT key, streak AS score FROM duel_daily WHERE player = ? ORDER BY key DESC LIMIT 400").bind(me.id).all(),
-    env.DB.prepare("SELECT key, score FROM trip_daily WHERE player = ? ORDER BY key DESC LIMIT 400").bind(me.id).all(),
-    env.DB.prepare("SELECT key, score FROM lens_daily WHERE player = ? ORDER BY key DESC LIMIT 400").bind(me.id).all(),
-    env.DB.prepare("SELECT key, score FROM rank_daily WHERE player = ? ORDER BY key DESC LIMIT 400").bind(me.id).all(),
-    env.DB.prepare("SELECT key, score FROM shapes_daily WHERE player = ? ORDER BY key DESC LIMIT 400").bind(me.id).all(),
-    env.DB.prepare("SELECT key, score FROM link_daily WHERE player = ? ORDER BY key DESC LIMIT 400").bind(me.id).all(),
-    env.DB.prepare("SELECT key, score FROM guess_daily WHERE player = ? ORDER BY key DESC LIMIT 400").bind(me.id).all(),
-    env.DB.prepare("SELECT key, score FROM settle_daily WHERE player = ? ORDER BY key DESC LIMIT 400").bind(me.id).all(),
+  const [hist, ml] = await Promise.all([
+    Promise.all(DAILY_HISTORY.map((g) => historyQuery(env, me.id, g))),
     env.DB.prepare(
       `SELECT r.scenario, r.uplift, r.year, r.seed,
          (SELECT COUNT(*) FROM ml_runs x WHERE x.scenario = r.scenario AND x.uplift > r.uplift) + 1 AS rank,
@@ -53,5 +70,6 @@ export async function accountStats(request, env) {
     };
   };
 
-  return json({ wm: sum(wm.results || []), fd: sum(fd.results || []), md: sum(md.results || []), pp: sum(pp.results || []), dl: sum(dl.results || []), tr: sum(tr.results || []), ld: sum(ld.results || []), rk: sum(rk.results || []), sh: sum(sh.results || []), lk: sum(lk.results || []), bp: sum(bp.results || []), st: sum(st.results || []), ml: ml.results || [] });
+  const out = Object.fromEntries(DAILY_HISTORY.map(([code], i) => [code, sum(hist[i].results || [])]));
+  return json({ ...out, ml: ml.results || [] });
 }

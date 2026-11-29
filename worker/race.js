@@ -6,7 +6,7 @@ import { DurableObject } from "cloudflare:workers";
 import { practiceAnswers } from "../web/js/games/whichMetro/sim/puzzle.js";
 import { wmPool } from "./data.js";
 import { cleanRounds, replayRounds, cleanProgress, placePlayers, MAX_PLAYERS, RACE_MINUTES, FORGET_HOURS } from "./rules.js";
-import { RACE_GAMES, cleanRaceProgress } from "./racegames.js";
+import { RACE_GAMES, raceProgress } from "./racegames.js";
 
 const CLOSE_MS = RACE_MINUTES * 60_000;
 const FORGET_MS = FORGET_HOURS * 3600_000;
@@ -83,10 +83,23 @@ export class RaceRoom extends DurableObject {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  /** After an await in "finish" (a data load): true, with an error sent, when a second finish or the room's end got in first. */
-  finishedMeanwhile(r, p, ws) {
+  /** Close a live room whose time is up (the alarm can fire late): true when it did. */
+  closeIfOverdue(r, now = Date.now()) {
+    if (r.status !== "live" || now < r.startedAt + CLOSE_MS) return false;
+    r.status = "done";
+    placePlayers(r.players, true);
+    return true;
+  }
+
+  /**
+   * Before scoring a finish, and again after its await (a data load): true, with an error sent, when the player
+   * already finished, the room ended or its time ran out.
+   */
+  async finishRefused(r, p, ws) {
+    if (this.room !== r) { send(ws, { t: "error", error: "The race is over" }); return true; }
+    if (this.closeIfOverdue(r)) { await this.touchAndBroadcast(); send(ws, { t: "error", error: "The race is over" }); return true; }
     if (p.finishedAt != null) { send(ws, { t: "error", error: "You already finished" }); return true; }
-    if (r.status !== "live" || this.room !== r) { send(ws, { t: "error", error: "The race is over" }); return true; }
+    if (r.status !== "live") { send(ws, { t: "error", error: "The race is over" }); return true; }
     return false;
   }
 
@@ -111,20 +124,21 @@ export class RaceRoom extends DurableObject {
       case "progress": {
         if (r.status !== "live" || p.finishedAt != null) return;
         const now = Date.now();
+        if (this.closeIfOverdue(r, now)) return this.touchAndBroadcast();
         if (now - (this.lastProgress.get(id) || 0) < PROGRESS_GAP_MS) return;
         this.lastProgress.set(id, now);
-        const pr = RACE_GAMES[r.game] ? cleanRaceProgress(r.game, m) : cleanProgress(m);
-        if (!pr) return;
+        // the newer games' progress is scored by the server from the answers so far (worker/racegames.js)
+        const pr = RACE_GAMES[r.game] ? await raceProgress(this.env, r.game, r.seed, m, p) : cleanProgress(m);
+        if (!pr || this.room !== r || r.status !== "live" || p.finishedAt != null) return;
         Object.assign(p, pr);
         return this.touchAndBroadcast();
       }
       case "finish": {
         if (r.status === "lobby") return send(ws, { t: "error", error: "The race has not started" });
-        if (r.status === "done") return send(ws, { t: "error", error: "The race is over" });
-        if (p.finishedAt != null) return send(ws, { t: "error", error: "You already finished" });
+        if (await this.finishRefused(r, p, ws)) return;
         if (RACE_GAMES[r.game]) {
           const v = await RACE_GAMES[r.game].score(this.env, r.seed, m);
-          if (this.finishedMeanwhile(r, p, ws)) return;
+          if (await this.finishRefused(r, p, ws)) return;
           if (v.error) return send(ws, { t: "error", error: v.error });
           p.score = v.score;
           p.round = v.round;
@@ -139,7 +153,7 @@ export class RaceRoom extends DurableObject {
         const c = cleanRounds(m.rounds);
         if (c.error) return send(ws, { t: "error", error: c.error });
         const answers = practiceAnswers(await wmPool(this.env, ASSET_BASE), r.seed);
-        if (this.finishedMeanwhile(r, p, ws)) return;
+        if (await this.finishRefused(r, p, ws)) return;
         const v = replayRounds(answers, c.rounds, { complete: false });
         if (v.error) return send(ws, { t: "error", error: v.error });
         p.score = v.score;
@@ -180,11 +194,7 @@ export class RaceRoom extends DurableObject {
       await this.ctx.storage.deleteAll();
       return;
     }
-    if (r.status === "live" && now >= r.startedAt + CLOSE_MS) {
-      r.status = "done";
-      placePlayers(r.players, true);
-      this.broadcast();
-    }
+    if (this.closeIfOverdue(r, now)) this.broadcast();
     await this.save(); // also schedules the next alarm
   }
 

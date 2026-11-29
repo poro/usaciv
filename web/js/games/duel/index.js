@@ -86,7 +86,7 @@ export async function start(ctx) {
     g.answers.push(higher);
     const right = g.seq[i].higher === higher;
     if (g.mode === "daily") ctx.storage.set(`d:${g.key}`, g.answers);
-    if (g.mode === "race") race.progress({ round: g.answers.length, score: D.streakOf(g.seq, g.answers).streak });
+    if (g.mode === "race") race.progress({ round: g.answers.length, score: D.streakOf(g.seq, g.answers).streak, answers: g.answers });
     g.reveal = i;
     refresh();
     timer = setTimeout(() => {

@@ -70,7 +70,7 @@ export async function start(ctx) {
     g.showing = g.picks.length;
     g.picks.push(abbr);
     if (g.mode === "daily") ctx.storage.set(`d:${g.key}`, g.picks);
-    if (g.mode === "race") race.progress({ round: g.picks.length, score: score() });
+    if (g.mode === "race") race.progress({ round: g.picks.length, score: score(), picks: g.picks });
     showOnMap(cur().answer);
     refresh();
   }

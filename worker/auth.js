@@ -7,6 +7,7 @@
 // All secrets are stored as SHA-256 only. Single-use values (challenges, codes, OAuth states) live in auth_tokens.
 import { json, readJson, requirePlayer, tokenOwner, bearer, ipHash, rateLimit, limitWrite, randomToken, randomId, sha256Hex, HttpError } from "./http.js";
 import { checkName, CODE_ALPHABET } from "./rules.js";
+import { DAILY_HISTORY } from "./stats.js";
 import { verifyRegistration, verifyAssertion, b64urlDecode, b64urlEncode, AuthError } from "./webauthn.js";
 
 export const AUTH = {
@@ -68,7 +69,8 @@ export async function mergeInto(env, from, to) {
   if (!(await env.DB.prepare("SELECT id FROM players WHERE id = ?").bind(from).first())) return null;
   if (await isSecured(env, from)) return null;
   // Dailies that are still open (today and yesterday, UTC) are not carried over: otherwise throwaway players could
-  // each try today's puzzle and the best one be signed into the account. Older days merge.
+  // each try today's puzzle and the best one be signed into the account. Older days carry over into the account's
+  // record (merged_daily) but not onto the boards, so picking the best throwaway later gains no board place either.
   const y = new Date(); y.setUTCDate(y.getUTCDate() - 1);
   const cutoff = y.toISOString().slice(0, 10);
   const counts = await env.DB.prepare(
@@ -83,54 +85,15 @@ export async function mergeInto(env, from, to) {
        (SELECT COUNT(*) FROM ml_runs WHERE player = ?1) + (SELECT COUNT(*) FROM ml_daily WHERE player = ?1 AND key < ?2) AS runs`,
   ).bind(from, cutoff).first();
   await env.DB.batch([
+    // closed days go to the account's record only (merged_daily), never onto a board (migration 0014)
+    ...DAILY_HISTORY.map(([code, table, expr, extra]) => env.DB.prepare(
+      `INSERT OR IGNORE INTO merged_daily (player, game, key, score, extra, created)
+       SELECT ?2, ?4, key, ${expr}, ${extra || "NULL"}, created FROM ${table} WHERE player = ?1 AND key < ?3`,
+    ).bind(from, to, cutoff, code)),
     env.DB.prepare(
-      `INSERT OR IGNORE INTO wm_daily (player, key, score, rounds_json, created)
-       SELECT ?2, key, score, rounds_json, created FROM wm_daily WHERE player = ?1 AND key < ?3`,
-    ).bind(from, to, cutoff),
-    env.DB.prepare(
-      `INSERT OR IGNORE INTO fd_daily (player, key, score, towns, log_json, created)
-       SELECT ?2, key, score, towns, log_json, created FROM fd_daily WHERE player = ?1 AND key < ?3`,
-    ).bind(from, to, cutoff),
-    env.DB.prepare(
-      `INSERT OR IGNORE INTO settle_daily (player, key, score, sites_json, created)
-       SELECT ?2, key, score, sites_json, created FROM settle_daily WHERE player = ?1 AND key < ?3`,
-    ).bind(from, to, cutoff),
-    env.DB.prepare(
-      `INSERT OR IGNORE INTO guess_daily (player, key, score, guesses_json, created)
-       SELECT ?2, key, score, guesses_json, created FROM guess_daily WHERE player = ?1 AND key < ?3`,
-    ).bind(from, to, cutoff),
-    env.DB.prepare(
-      `INSERT OR IGNORE INTO link_daily (player, key, score, edges_json, created)
-       SELECT ?2, key, score, edges_json, created FROM link_daily WHERE player = ?1 AND key < ?3`,
-    ).bind(from, to, cutoff),
-    env.DB.prepare(
-      `INSERT OR IGNORE INTO shapes_daily (player, key, score, picks_json, created)
-       SELECT ?2, key, score, picks_json, created FROM shapes_daily WHERE player = ?1 AND key < ?3`,
-    ).bind(from, to, cutoff),
-    env.DB.prepare(
-      `INSERT OR IGNORE INTO rank_daily (player, key, score, orders_json, created)
-       SELECT ?2, key, score, orders_json, created FROM rank_daily WHERE player = ?1 AND key < ?3`,
-    ).bind(from, to, cutoff),
-    env.DB.prepare(
-      `INSERT OR IGNORE INTO lens_daily (player, key, score, picks_json, created)
-       SELECT ?2, key, score, picks_json, created FROM lens_daily WHERE player = ?1 AND key < ?3`,
-    ).bind(from, to, cutoff),
-    env.DB.prepare(
-      `INSERT OR IGNORE INTO trip_daily (player, key, score, km, order_json, created)
-       SELECT ?2, key, score, km, order_json, created FROM trip_daily WHERE player = ?1 AND key < ?3`,
-    ).bind(from, to, cutoff),
-    env.DB.prepare(
-      `INSERT OR IGNORE INTO duel_daily (player, key, streak, answers_json, created)
-       SELECT ?2, key, streak, answers_json, created FROM duel_daily WHERE player = ?1 AND key < ?3`,
-    ).bind(from, to, cutoff),
-    env.DB.prepare(
-      `INSERT OR IGNORE INTO pp_daily (player, key, score, guesses_json, created)
-       SELECT ?2, key, score, guesses_json, created FROM pp_daily WHERE player = ?1 AND key < ?3`,
-    ).bind(from, to, cutoff),
-    env.DB.prepare(
-      `INSERT OR IGNORE INTO ml_daily (player, key, scenario, uplift, hash, log_json, created)
-       SELECT ?2, key, scenario, uplift, hash, log_json, created FROM ml_daily WHERE player = ?1 AND key < ?3`,
-    ).bind(from, to, cutoff),
+      `INSERT OR IGNORE INTO merged_daily (player, game, key, score, extra, created)
+       SELECT ?2, game, key, score, extra, created FROM merged_daily WHERE player = ?1`,
+    ).bind(from, to),
     env.DB.prepare(
       `INSERT INTO ml_runs (player, scenario, seed, home, uplift, hash, year, log_json, created)
        SELECT ?2, scenario, seed, home, uplift, hash, year, log_json, created FROM ml_runs WHERE player = ?1 AND true
@@ -158,6 +121,7 @@ function deleteStatements(env, id) {
     "DELETE FROM guess_daily WHERE player = ?",
     "DELETE FROM settle_daily WHERE player = ?",
     "DELETE FROM ml_runs WHERE player = ?",
+    "DELETE FROM merged_daily WHERE player = ?",
     "DELETE FROM sessions WHERE player = ?",
     "DELETE FROM passkeys WHERE player = ?",
     "DELETE FROM identities WHERE player = ?",

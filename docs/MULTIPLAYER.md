@@ -189,7 +189,11 @@ per IP per hour. Over the limit → 429 with `Retry-After`. A daily resubmission
   players}`; `GET /api/race/:code/ws?token=…` → the room's socket. Same `RaceRoom` Durable Object and protocol as Which
   Metro? races (`start`, `progress`, `finish`, `room` broadcasts; 8 players; lobby-only joining; closes 30 minutes after
   the start), with `room.game` set. Which Metro? rooms keep `game: "whichMetro"` and their own endpoints.
-- The race plays the game's **practice** seed (`room.seed`). `progress {round, score}` is bounded per game. `finish`
+- The race plays the game's **practice** seed (`room.seed`). `progress {round, score}` is bounded per game and never
+  goes backwards; Pinpoint, Duel, Lens Detective, Metro Ranking, State Shapes and Ballpark also send their answers so
+  far (the same field as their `finish`) and the room shows the score it computes from them, not the claimed one;
+  Road Trip, Settle and Rail Link progress must carry `score: 0`. A `finish` after the 30 minutes is refused even if
+  the room's alarm has not fired yet. `finish`
   carries `{guesses}` (Pinpoint: 1–8 hexes, scored round by round), `{answers}` (Duel: the streak over a 400-duel
   practice run) `{order}` (Road Trip: 0–1000; an unfinished route scores 0) `{picks}` (Lens Detective: right picks among the rounds played) `{orders}` (Metro Ranking: points of the rankings played, 1–5) `{picks}` (State Shapes: right picks among the rounds played) `{sites}` (Settle: five settlements, scored against par; progress `round` = settlements placed), `{guesses}` (Ballpark: points of the questions answered) or `{edges}` (Rail Link: a network joining all five metros, scored against par; progress `round` = metros joined). The room scores it
   (`worker/racegames.js`) and places players by score, then finish time.
@@ -406,8 +410,10 @@ and survive cleared browser data.
   `revoked:` value). A player keeps at most 20 sessions; the least recently used go first.
 - **Merge on sign-in:** if the device signing in holds an *anonymous* player (no passkey, no identity, and not signed
   in on any other device), its scores move into the account and the anonymous player is deleted. Dailies that are
-  still open (today's and yesterday's UTC keys) do not move, so throwaway players can't be used to retry a daily. Daily scores (Which Metro? and Founders): the
-  account's entry for a date wins.
+  still open (today's and yesterday's UTC keys) do not move, so throwaway players can't be used to retry a daily.
+  Older daily results go to the account's record only (`merged_daily`, migration 0014: stats and streaks), never onto
+  a board, so signing the best of several throwaway players in later gains no board place; the account's own entry
+  for a date wins in the record.
   Mainline: the better run per scenario wins. A player that has a passkey or identity is never merged.
 - A "secured" player has at least one passkey or identity. The panel warns an unsecured player that signing out or
   clearing site data loses them.

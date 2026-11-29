@@ -88,7 +88,7 @@ export async function start(ctx) {
     g.results.push(r);
     if (g.mode === "daily") ctx.storage.set(`d:${g.key}`, g.guesses);
     if (quiet) { g.i = g.guesses.length; return; }
-    if (g.mode === "race") race.progress({ round: g.guesses.length, score: total() });
+    if (g.mode === "race") race.progress({ round: g.guesses.length, score: total(), guesses: g.guesses });
     frameRound(g.i);
     refresh();
   }

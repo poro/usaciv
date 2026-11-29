@@ -54,7 +54,7 @@ export async function start(ctx) {
     g.showing = g.picks.length;
     g.picks.push(id);
     if (g.mode === "daily") ctx.storage.set(`d:${g.key}`, g.picks);
-    if (g.mode === "race") race.progress({ round: g.picks.length, score: g.picks.filter((x, i) => x === g.rounds[i].answer).length });
+    if (g.mode === "race") race.progress({ round: g.picks.length, score: g.picks.filter((x, i) => x === g.rounds[i].answer).length, picks: g.picks });
     refresh();
   }
   function next() {

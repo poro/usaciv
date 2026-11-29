@@ -5,7 +5,7 @@
 //   const race = makeRace({ ctx, game: "pinpoint", onLive: (seed) => startPracticeWith(seed), onChange: refresh });
 //   race.create()             make a room (needs a player) and join it; the URL becomes #play=<game>~race-<CODE>
 //   race.join(code)           join by link (asks for a nickname first when there is no player)
-//   race.progress({round, score}); race.finish(payload)
+//   race.progress({round, score, …answers so far}); race.finish(payload)
 //   race.html()               lobby / standings for the top of the game's panel ("" when not in a race)
 //   race.click(act, el)       handles data-act="race-…" (returns true when it did)
 //   race.leave()

@@ -93,7 +93,7 @@ export async function start(ctx) {
     g.guesses.push(valueAt(q, g.slider));
     g.showing = g.guesses.length - 1;
     if (g.mode === "daily") ctx.storage.set(`d:${g.key}`, g.guesses);
-    if (g.mode === "race") race.progress({ round: g.guesses.length, score: total() });
+    if (g.mode === "race") race.progress({ round: g.guesses.length, score: total(), guesses: g.guesses });
     refresh();
   }
   function next() {

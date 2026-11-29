@@ -1,5 +1,6 @@
 // Race scoring for the short games beyond Which Metro? (worker/race.js). A race plays a practice seed of the game;
-// the room rebuilds that practice game from the same pure sim code and scores what a player finishes with.
+// the room rebuilds that practice game from the same pure sim code and scores what a player finishes with (and, for
+// the games marked `partial`, their answers so far on each progress message: raceProgress).
 //   pinpoint  finish {guesses: [cell…]} (1–8; fewer when the clock ran out) → points of those rounds
 //   duel      finish {answers: [bool…]}  → the streak (correct answers before the first wrong one)
 //   trip      finish {order: [id…]}      → 0–1000 (an unfinished route scores 0)
@@ -40,7 +41,7 @@ export const RACE_GAMES = {
     },
   },
   guess: {
-    maxRound: GUESS_ROUNDS, maxScore: GUESS_MAX,
+    partial: true, maxRound: GUESS_ROUNDS, maxScore: GUESS_MAX,
     async score(env, seed, m) {
       const pool = await guessPoolFor(env);
       const r = scoreGuesses(pool, guessRounds(pool, guessPractice(seed)), m?.guesses, { partial: true });
@@ -56,21 +57,21 @@ export const RACE_GAMES = {
     },
   },
   shapes: {
-    maxRound: SHAPES_ROUNDS, maxScore: SHAPES_ROUNDS,
+    partial: true, maxRound: SHAPES_ROUNDS, maxScore: SHAPES_ROUNDS,
     async score(env, seed, m) {
       const r = scoreShapes(shapeRounds(await shapesPoolFor(env), shapesPractice(seed)), m?.picks, { partial: true });
       return r.error ? r : { score: r.score, round: r.results.length };
     },
   },
   rank: {
-    maxRound: RANK_ROUNDS, maxScore: RANK_MAX,
+    partial: true, maxRound: RANK_ROUNDS, maxScore: RANK_MAX,
     async score(env, seed, m) {
       const r = scoreRank(rankRounds(await rankPoolFor(env), rankPractice(seed)), m?.orders, { partial: true });
       return r.error ? r : { score: r.score, round: r.points.length };
     },
   },
   lens: {
-    maxRound: LENS_ROUNDS, maxScore: LENS_ROUNDS,
+    partial: true, maxRound: LENS_ROUNDS, maxScore: LENS_ROUNDS,
     async score(env, seed, m) {
       const rounds = lensRounds(await lensPoolFor(env), `lens-practice:${seed}`);
       const p = m?.picks;
@@ -80,7 +81,7 @@ export const RACE_GAMES = {
     },
   },
   pinpoint: {
-    maxRound: PP_ROUNDS, maxScore: PP_ROUNDS * PP_MAX,
+    partial: true, maxRound: PP_ROUNDS, maxScore: PP_ROUNDS * PP_MAX,
     async score(env, seed, m) {
       const g = m?.guesses;
       const { grid, pool } = await ppPool(env);
@@ -93,7 +94,7 @@ export const RACE_GAMES = {
     },
   },
   duel: {
-    maxRound: DUEL_RACE_LEN, maxScore: DUEL_RACE_LEN,
+    partial: true, maxRound: DUEL_RACE_LEN, maxScore: DUEL_RACE_LEN,
     async score(env, seed, m) {
       const seq = duelSequence(await duelPoolFor(env), `duel-practice:${seed}`, DUEL_RACE_LEN);
       const r = streakOf(seq, m?.answers);
@@ -116,4 +117,20 @@ export function cleanRaceProgress(game, m) {
   const g = RACE_GAMES[game];
   const ok = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
   return g && ok(m?.round, g.maxRound) && ok(m?.score, g.maxScore) ? { round: m.round, clues: 0, score: m.score } : null;
+}
+
+/**
+ * A progress message → {round, clues, score} to show in the standings, or null to ignore it. Games marked `partial`
+ * send their answers so far (the same fields as their finish) and the server scores them, so a live score can't be
+ * made up; the others (trip, link, settle) only score when finished, so their progress carries a round and score 0.
+ * Progress never goes backwards.
+ */
+export async function raceProgress(env, game, seed, m, prev = {}) {
+  const g = RACE_GAMES[game];
+  const c = cleanRaceProgress(game, m);
+  if (!g || !c || c.round < (prev.round | 0)) return null;
+  if (!g.partial) return c.score === 0 ? c : null;
+  const v = await g.score(env, seed, m);
+  if (v.error || v.round < (prev.round | 0)) return null;
+  return { round: v.round, clues: 0, score: v.score };
 }

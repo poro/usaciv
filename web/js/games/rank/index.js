@@ -105,7 +105,7 @@ export async function start(ctx) {
     g.orders.push(g.pending);
     g.pending = [];
     if (g.mode === "daily") ctx.storage.set(`d:${g.key}`, g.orders);
-    if (g.mode === "race") race.progress({ round: g.orders.length, score: total() });
+    if (g.mode === "race") race.progress({ round: g.orders.length, score: total(), orders: g.orders });
     refresh();
   }
   function next() {
