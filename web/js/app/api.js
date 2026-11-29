@@ -72,8 +72,19 @@ export function createHashState(opts) {
   let applying = false;
 
   const params = (hash) => new URLSearchParams(String(hash || "").replace(/^#/, ""));
+  // Keys in the URL whose extension has not registered yet (e.g. #play= while the games host is still loading): a
+  // write in the meantime (the first camera fit) keeps them, so the link is not lost before its owner can read it.
+  // Pending keys expire after PENDING_MS in case nothing ever registers them.
+  const PENDING_MS = 15000;
+  let pending = new Map();
+  const notePending = (hash) => {
+    pending = new Map([...params(hash)].filter(([k, v]) => v && !CORE_KEYS.has(k) && !extras.has(k)));
+    if (pending.size) setTimeout(() => pending.clear(), PENDING_MS);
+  };
+  notePending(location.hash);
   const readExtras = () => {
     const out = [];
+    for (const [key, v] of pending) if (!extras.has(key)) out.push([key, v]);
     for (const [key, h] of extras) {
       let v = null;
       try {
@@ -137,6 +148,7 @@ export function createHashState(opts) {
 
   function applyCurrent(initial = false) {
     const p = params(location.hash);
+    notePending(location.hash);
     applying = true;
     try {
       opts.apply(parseHash(location.hash), { initial });
@@ -160,6 +172,7 @@ export function createHashState(opts) {
     if (CORE_KEYS.has(key)) throw new Error(`hash key "${key}" is reserved`);
     if (!h || typeof h.get !== "function" || typeof h.set !== "function") throw new Error("hash.register needs {get, set}");
     extras.set(key, h);
+    pending.delete(key);
     const v = params(location.hash).get(key);
     if (v != null) {
       queueMicrotask(() => {
