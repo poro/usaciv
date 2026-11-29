@@ -148,7 +148,12 @@ export async function start(ctx) {
     draw(c, cam) {
       if (!g) return;
       const s = cam.scale;
+      const outer = S.reachOf(g.puzzle) > S.RADIUS;
       const draw = (cell, col, dashed) => {
+        if (outer) { // v2: the half-weight outer ring, fainter
+          c.beginPath(); hexRing(c, cell, S.reachOf(g.puzzle));
+          c.fillStyle = dashed ? "rgba(143,240,160,.06)" : "rgba(255,215,94,.1)"; c.fill();
+        }
         c.beginPath(); hexRing(c, cell, S.RADIUS);
         c.fillStyle = dashed ? "rgba(143,240,160,.12)" : "rgba(255,215,94,.22)"; c.fill();
         c.beginPath(); c.arc(grid.cx(cell), grid.cy(cell), grid.R * 2.4, 0, Math.PI * 2);
@@ -158,7 +163,7 @@ export async function start(ctx) {
       for (const cell of g.sites) draw(cell, MINE, false);
       if (!locked() && hover != null && g.sites.length < S.SITES && !g.sites.some((x) => hexmap.dist(x, hover) <= S.RADIUS)) {
         const bad = S.siteProblem(E, g.puzzle, g.sites, hover);
-        c.beginPath(); hexRing(c, hover, S.RADIUS);
+        c.beginPath(); hexRing(c, hover, S.reachOf(g.puzzle));
         c.strokeStyle = bad ? "rgba(255,120,100,.8)" : "rgba(255,240,200,.9)"; c.lineWidth = 2 / s; c.stroke();
       }
     },
@@ -242,7 +247,7 @@ export async function start(ctx) {
       return;
     }
     body.innerHTML = `${head}<p class="st-q">Where do people live in <b>${esc(region().name)}</b>?</p>
-      <p class="g-note">The real cities are hidden. Read the land (coasts, rivers, flat valleys) and place ${S.SITES} settlements where you think the most people are. Each one counts the people on its hex and the six around it.</p>
+      <p class="g-note">The real cities are hidden. Read the land (coasts, rivers, flat valleys) and place ${S.SITES} settlements where you think the most people are. Each one counts the people on its hex and the six around it${g.puzzle.v === 2 ? ", and half of the next ring out" : ""}.</p>
       <div class="st-count"><b>${g.sites.length}</b>/${S.SITES} placed</div>
       <div class="g-row"><button class="g-btn primary" data-act="finish" ${g.sites.length === S.SITES ? "" : "disabled"}>Reveal <kbd>⏎</kbd></button><button class="g-btn" data-act="undo" ${g.sites.length ? "" : "disabled"}>Undo <kbd>⌫</kbd></button></div>
       <p class="g-note">Click a settlement to pick it up. They must stand ${S.MIN_APART}+ hexes apart.</p>${how()}`;

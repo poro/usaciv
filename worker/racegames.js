@@ -3,28 +3,28 @@
 // the games marked `partial`, their answers so far on each progress message: raceProgress).
 //   pinpoint  finish {guesses: [cell…]} (1–8; fewer when the clock ran out) → points of those rounds
 //   duel      finish {answers: [bool…]}  → the streak (correct answers before the first wrong one)
-//   trip      finish {order: [id…]}      → 0–1000 (an unfinished route scores 0)
+//   trip      finish {order: [id…]}      → 0–1000 (an unfinished route scores 0; 8 stops by driving time from 2026-11-30)
 //   lens      finish {picks: [lensId…]}  → right answers among the rounds played (1–6)
 //   rank      finish {orders: [[id×5]…]} → points of the rankings played (1–5 rounds, 0–100 each)
 //   shapes    finish {picks: [abbr…]}    → right answers among the rounds played (1–8)
 //   settle    finish {sites: [cell × 5]} → 1000 × people reached ÷ par's (progress round = settlements placed)
 //   guess     finish {guesses: [number…]} → points of the questions answered (1–6, 0–100 each)
-//   link      finish {edges: [[a, b]…]}  → 1000 × (par ÷ cost)³ for a network joining all five metros (progress round = metros joined)
+//   link      finish {edges: [[a, b]…]}  → 1000 × people joined to the hub ÷ par's, within the budget (progress round = metros joined)
 //   districts finish {plan: [district per hex]} → balance + shape points (progress carries round 0)
 //   mystery   finish {guesses: [abbr…]}  → 7 − guesses used (0 if not found); progress sends the guesses so far (score 0)
 import { roundsFor, scoreGuess, ROUNDS as PP_ROUNDS, MAX_POINTS as PP_MAX } from "../web/js/games/pinpoint/sim/rounds.js";
 import { duelSequence, streakOf } from "../web/js/games/duel/sim/duel.js";
-import { tripFor, scoreTrip, STOPS } from "../web/js/games/trip/sim/trip.js";
+import { scoreTrip, MAX_STOPS as TRIP_MAX_STOPS } from "../web/js/games/trip/sim/trip.js";
 import { ppPool } from "./pp.js";
 import { duelPoolFor } from "./duel.js";
-import { tripPoolFor } from "./trip.js";
+import { tripPoolFor, tripFor } from "./trip.js";
 import { lensRounds, ROUNDS as LENS_ROUNDS } from "../web/js/games/lens/sim/lens.js";
 import { lensPoolFor } from "./lens.js";
 import { rankRounds, scoreRank, practiceSeed as rankPractice, ROUNDS as RANK_ROUNDS, MAX_SCORE as RANK_MAX } from "../web/js/games/rank/sim/rank.js";
 import { rankPoolFor } from "./rank.js";
 import { shapeRounds, scoreShapes, practiceSeed as shapesPractice, ROUNDS as SHAPES_ROUNDS } from "../web/js/games/shapes/sim/shapes.js";
 import { shapesPoolFor } from "./shapes.js";
-import { scoreNetwork, practiceSeed as linkPractice, TERMINALS as LINK_TERMINALS, MAX_SCORE as LINK_MAX } from "../web/js/games/link/sim/link.js";
+import { scoreNetwork, practiceSeed as linkPractice, TERMINALS_V2 as LINK_TERMINALS, MAX_SCORE as LINK_MAX } from "../web/js/games/link/sim/link.js";
 import { linkBaseFor, linkPuzzleFor } from "./link.js";
 import { guessRounds, scoreGuesses, practiceSeed as guessPractice, ROUNDS as GUESS_ROUNDS, MAX_SCORE as GUESS_MAX } from "../web/js/games/guess/sim/guess.js";
 import { guessPoolFor } from "./guess.js";
@@ -74,7 +74,7 @@ export const RACE_GAMES = {
     async score(env, seed, m) {
       const { L, puzzle, par } = linkPuzzleFor(await linkBaseFor(env), linkPractice(seed));
       const r = scoreNetwork(L, puzzle, m?.edges, par);
-      return r.error ? r : { score: Math.min(LINK_MAX, r.score), round: LINK_TERMINALS };
+      return r.error ? r : { score: Math.min(LINK_MAX, r.score), round: r.joined ?? LINK_TERMINALS };
     },
   },
   shapes: {
@@ -123,12 +123,12 @@ export const RACE_GAMES = {
     },
   },
   trip: {
-    maxRound: STOPS, maxScore: 1000,
+    maxRound: TRIP_MAX_STOPS, maxScore: 1000,
     async score(env, seed, m) {
       const trip = tripFor(await tripPoolFor(env), `trip-practice:${seed}`);
-      if (Array.isArray(m?.order) && m.order.length < STOPS) return { score: 0, round: m.order.length };
+      if (Array.isArray(m?.order) && m.order.length < trip.stops.length) return { score: 0, round: m.order.length };
       const r = scoreTrip(trip, m?.order);
-      return r.error ? r : { score: r.points, round: STOPS };
+      return r.error ? r : { score: r.points, round: trip.stops.length };
     },
   },
 };
@@ -143,14 +143,16 @@ export function cleanRaceProgress(game, m) {
 /**
  * A progress message → {round, clues, score} to show in the standings, or null to ignore it. Games marked `partial`
  * send their answers so far (the same fields as their finish) and the server scores them, so a live score can't be
- * made up; the others (trip, link, settle, districts) only score when finished, so their progress carries a round and score 0.
- * Progress never goes backwards.
+ * made up; the others (trip, link, settle, districts) only score when finished, so their progress carries a round and score 0
+ * (and may go down, after an undo). Scored progress never goes backwards.
  */
 export async function raceProgress(env, game, seed, m, prev = {}) {
   const g = RACE_GAMES[game];
   const c = cleanRaceProgress(game, m);
-  if (!g || !c || c.round < (prev.round | 0)) return null;
+  if (!g || !c) return null;
+  // games that only score at the end report a count (stops picked, metros joined) that an undo may lower
   if (!g.partial) return c.score === 0 ? c : null;
+  if (c.round < (prev.round | 0)) return null;
   const v = await g.score(env, seed, m);
   if (v.error || v.round < (prev.round | 0)) return null;
   return { round: v.round, clues: 0, score: v.score };

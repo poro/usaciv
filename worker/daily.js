@@ -41,10 +41,10 @@ export function makeDaily({ table, detail, data, build, puzzle, score, detailOf 
     await limitWrite(env, me.id);
     const r = score(puzzle(await pool(env), key), body);
     if (r.error) throw new HttpError(400, r.error);
-    await env.DB.prepare(`INSERT OR IGNORE INTO ${table} (player, key, score, ${detail}, created) VALUES (?, ?, ?, ?, ?)`)
+    const ins = await env.DB.prepare(`INSERT OR IGNORE INTO ${table} (player, key, score, ${detail}, created) VALUES (?, ?, ?, ?, ?)`)
       .bind(me.id, key, r.score, JSON.stringify(detailOf(body)), Date.now()).run();
-    const row = await mine(env, me.id, key);
-    return json({ score: row.score, ...(await place(env, key, row.score)) });
+    const row = await mine(env, me.id, key); // a concurrent first submission may have won: stored: true then
+    return json({ score: row.score, ...(await place(env, key, row.score)), ...(ins?.meta?.changes === 0 ? { stored: true } : {}) });
   }
 
   async function board(request, env, key) {

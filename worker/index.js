@@ -77,7 +77,7 @@ const ROUTES = [
   ["GET", /^\/api\/race\/([A-Za-z0-9]{6})$/, (req, env, code) => raceStatus(req, env, code.toUpperCase())],
   ["GET", /^\/api\/race\/([A-Za-z0-9]{6})\/ws$/, (req, env, code) => raceSocket(req, env, code.toUpperCase())],
   ["GET", /^\/api\/wm\/race\/([A-Za-z0-9]{6})$/, (req, env, code) => raceStatus(req, env, code.toUpperCase())],
-  ["GET", /^\/api\/wm\/race\/([A-Za-z0-9]{6})\/ws$/, (req, env, code) => raceSocket(req, env, code.toUpperCase())],
+  ["GET", /^\/api\/wm\/race\/([A-Za-z0-9]{6})\/ws$/, (req, env, code) => raceSocket(req, env, code.toUpperCase(), "wm")],
   ["POST", /^\/api\/ml\/run$/, submitRun],
   ["GET", /^\/api\/ml\/board\/([a-z]{1,20})$/, mlBoard],
   ["POST", /^\/api\/ml\/daily$/, submitMlDaily],

@@ -126,7 +126,8 @@ test("Duel and Road Trip races score streaks and routes", async () => {
     const { r, sock, say } = await room("trip");
     const A = sock("a", "Ann"), B = sock("b", "Bob");
     await say(A, { t: "start" });
-    const trip = T.tripFor(T.tripPool(Dt("cities")), "trip-practice:abc123");
+    const W = Dt("world");
+    const trip = T.tripFor(T.tripPool(Dt("cities"), T.driveEnv({ world: W, infrastructure: Dt("infrastructure") }, makeHexMap(W))), "trip-practice:abc123");
     await say(A, { t: "finish", order: ["nope"] });
     assert.equal(r.room.players[0].score, 0, "an unfinished route scores 0");
     await say(B, { t: "finish", order: trip.best.order });
@@ -134,7 +135,7 @@ test("Duel and Road Trip races score streaks and routes", async () => {
     assert.equal(r.room.players[1].place, 1);
   }
   assert.deepEqual(cleanRaceProgress("trip", { round: 3, score: 0 }), { round: 3, clues: 0, score: 0 });
-  assert.equal(cleanRaceProgress("trip", { round: 7, score: 0 }), null);
+  assert.equal(cleanRaceProgress("trip", { round: 9, score: 0 }), null);
   assert.equal(cleanRaceProgress("whichMetro", { round: 1, score: 1 }), null);
 });
 
@@ -150,4 +151,35 @@ test("Lens Detective race scores right picks among the rounds played", async () 
   await say(A, { t: "finish", picks });
   assert.equal(r.room.players[0].score, 4);
   assert.equal(r.room.status, "done");
+});
+
+test("lobby: a player whose last socket closes leaves; a leaving host hands over; the creator gets it back", async () => {
+  const { r, sock, say } = await room("rank");
+  const A = sock("a", "Ann"), B = sock("b", "Bob"), C = sock("c", "Cy"), C2 = sock("c", "Cy");
+  C.close(1000); await r.webSocketClose(C, 1000, "");
+  assert.ok(r.room.players.some((p) => p.id === "c"), "Cy still has another tab open");
+  C2.close(1000); await r.webSocketClose(C2, 1000, "");
+  assert.ok(!r.room.players.some((p) => p.id === "c"), "Cy left the lobby");
+  A.close(1000); await r.webSocketClose(A, 1000, "");
+  assert.equal(r.room.host, "b", "the host role passed to Bob");
+  await say(B, { t: "start" });
+  assert.equal(r.room.status, "live", "Bob can start");
+  // once live, a closing socket does not remove its player
+  B.close(1000); await r.webSocketClose(B, 1000, "");
+  assert.ok(r.room.players.some((p) => p.id === "b"));
+});
+
+test("lobby: the creator returning takes the host role back; a Which Metro? link can't open another game's room", async () => {
+  const { r, sock } = await room("rank");
+  const A = sock("a", "Ann");
+  sock("b", "Bob");
+  A.close(1000); await r.webSocketClose(A, 1000, "");
+  assert.equal(r.room.host, "b");
+  const join = (id, family) => r.fetch(new Request("https://room/RACE22/ws", { headers: { Upgrade: "websocket", "X-Player-Id": id, "X-Player-Name": id, "X-Race-Family": family } })).catch((e) => e);
+  globalThis.WebSocketPair ||= class { constructor() { const a = new FakeWs(), b = new FakeWs(); b.accept = () => {}; return { 0: a, 1: b }; } };
+  globalThis.Response = class extends Response { constructor(body, init = {}) { super(body, init.status === 101 ? { status: 200 } : init); } };
+  await join("a", "race");
+  assert.equal(r.room.host, "a", "Ann is back as host");
+  await join("z", "wm");
+  assert.ok(!r.room.players.some((p) => p.id === "z"), "refused on the Which Metro? path");
 });

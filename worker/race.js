@@ -37,7 +37,7 @@ export class RaceRoom extends DurableObject {
     this.ensureTable();
     const now = Date.now();
     this.room = {
-      code, seed, game, status: "lobby", host: host.id, createdAt: now, startedAt: null, lastActivity: now,
+      code, seed, game, status: "lobby", host: host.id, creator: host.id, createdAt: now, startedAt: null, lastActivity: now,
       players: [newPlayer(host, now)],
     };
     await this.save();
@@ -64,10 +64,16 @@ export class RaceRoom extends DurableObject {
     const r = this.room;
     let p = r.players.find((x) => x.id === id);
     let refusal = null;
-    if (!p) {
+    // a Which Metro? link (/api/wm/race) only opens Which Metro? rooms; the other games' rooms are at /api/race
+    if (request.headers.get("X-Race-Family") === "wm" && (r.game || "whichMetro") !== "whichMetro") refusal = "That room is not a Which Metro? race";
+    else if (!p) {
       if (r.status !== "lobby") refusal = "This race has already started";
       else if (r.players.length >= MAX_PLAYERS) refusal = `This room is full (${MAX_PLAYERS} players)`;
       else r.players.push((p = newPlayer({ id, name }, Date.now())));
+    }
+    if (!refusal && r.status === "lobby") {
+      // the room's creator takes the host role back when they return; a hostless lobby's next joiner hosts
+      if (id === (r.creator || r.host) || !r.players.some((x) => x.id === r.host)) r.host = id;
     }
     if (refusal) {
       // refuse on a plain (non-hibernating) socket: a hibernated one sent the error but never delivered the close
@@ -173,12 +179,29 @@ export class RaceRoom extends DurableObject {
 
   async webSocketClose(ws, code, reason) {
     try { ws.close(code === 1005 || code === 1006 ? 1000 : code, reason); } catch { /* already closed */ }
-    if (this.room) await this.touchAndBroadcast(ws);
+    if (this.room) { this.leaveLobby(ws); await this.touchAndBroadcast(ws); }
   }
 
   async webSocketError(ws) {
     try { ws.close(1011, "error"); } catch { /* already closed */ }
-    if (this.room) await this.touchAndBroadcast(ws);
+    if (this.room) { this.leaveLobby(ws); await this.touchAndBroadcast(ws); }
+  }
+
+  /**
+   * A player whose last socket closes in the lobby leaves the room (they would otherwise hold a seat and keep the race
+   * open after everyone else finished). A host who leaves hands the role to the longest-waiting player. Once the race
+   * is live, players stay (they can reconnect and finish).
+   */
+  leaveLobby(closing) {
+    const r = this.room;
+    if (r?.status !== "lobby") return;
+    const { id } = closing.deserializeAttachment() || {};
+    if (!id) return;
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws !== closing && ws.readyState === WebSocket.OPEN && ws.deserializeAttachment()?.id === id) return; // another tab
+    }
+    r.players = r.players.filter((p) => p.id !== id);
+    if (r.host === id) r.host = [...r.players].sort((a, b) => a.joinedAt - b.joinedAt)[0]?.id ?? null;
   }
 
   // --- alarm ---------------------------------------------------------------------------------------------------

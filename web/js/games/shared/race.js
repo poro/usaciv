@@ -122,10 +122,27 @@ export function makeRace({ ctx, game, onLive, onChange, label = (p) => String(p.
   const off = net.onPlayer?.((p) => { if (p && r?.needNick) { if (r.creating) { r = null; create(); } else { r.needNick = false; connect(); changed(); } } });
   ctx.onCleanup(() => { off?.(); leave({ quiet: true }); });
 
+  // The room ignores progress sent within 250 ms of the last: keep the latest and send it once the gap has passed, so
+  // two quick moves still end on the right standing.
+  const PROGRESS_GAP = 300;
+  let lastProgress = 0, progressTimer = 0, pendingProgress = null;
+  const flushProgress = () => {
+    clearTimeout(progressTimer); progressTimer = 0;
+    if (!pendingProgress) return;
+    lastProgress = Date.now();
+    send({ t: "progress", ...pendingProgress });
+    pendingProgress = null;
+  };
+  ctx.onCleanup(() => clearTimeout(progressTimer));
   return {
     create, join, leave, html, click,
-    progress: (p) => send({ t: "progress", ...p }),
-    finish: (payload) => send({ t: "finish", ...payload }),
+    progress: (p) => {
+      pendingProgress = p;
+      const wait = lastProgress + PROGRESS_GAP - Date.now();
+      if (wait <= 0) flushProgress();
+      else if (!progressTimer) progressTimer = setTimeout(flushProgress, wait);
+    },
+    finish: (payload) => { clearTimeout(progressTimer); progressTimer = 0; pendingProgress = null; send({ t: "finish", ...payload }); },
     get active() { return !!r; },
     get live() { return r?.room?.status === "live"; },
     get code() { return r?.code || null; },

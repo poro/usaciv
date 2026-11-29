@@ -31,13 +31,17 @@ export async function start(ctx) {
   let g = null;
   let hover = null, preview = null; // preview = {cells, add (credits)} from the anchor to the hovered hex
   const online = { avail: false, status: "idle", res: null, board: null, err: null };
-  const race = makeRace({ ctx, game: "link", onLive: (seed) => newGame("race", seed), onChange: () => refresh(), label: (p) => (p.score ? `${p.score}` : `${p.round}/5 joined`) });
+  const race = makeRace({ ctx, game: "link", onLive: (seed) => newGame("race", seed), onChange: () => refresh(), label: (p) => (p.score ? `${p.score}` : `${p.round} joined`) });
 
   const edges = () => g.segs.flat();
   const freeKeys = () => { const s = new Set(); for (const [a, b] of edges()) s.add(a < b ? a * 65536 + b : b * 65536 + a); return s; };
   const onNetwork = () => { const s = new Set(); for (const [a, b] of edges()) { s.add(a); s.add(b); } return s; };
   const cost = () => K.networkCost(L, edges()).cost || 0;
-  const joined = () => (edges().length ? K.connectedCount(g.puzzle.cells, edges()) : 1);
+  const v2 = () => g?.puzzle.v === 2; // budget rules (sim/link.js header)
+  // v1: metros in the largest joined group (1–5); v2: metros joined to the hub
+  const joined = () => (v2() ? K.joinedToHub(g.puzzle, edges()).length : edges().length ? K.connectedCount(g.puzzle.cells, edges()) : 1);
+  const left = () => Math.round((g.puzzle.budget - cost()) * 10) / 10;
+  const peopleText = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : `${Math.round(n / 1000)}k`);
   const termAt = (cell) => g.puzzle.cells.indexOf(cell);
   /**
    * The stretch of your track through `cell`: from the clicked hex both ways along hexes with exactly two links, up to
@@ -84,7 +88,7 @@ export async function start(ctx) {
 
   function newGame(mode, seedOrKey) {
     const puzzle = K.linkPuzzle(pool, L, mode === "daily" ? K.dailySeed(seedOrKey) : K.practiceSeed(seedOrKey));
-    g = { mode, key: mode === "daily" ? seedOrKey : null, seed: mode === "daily" ? null : seedOrKey, puzzle, par: K.parNetwork(L, puzzle.cells), segs: [], anchor: null, done: false, result: null };
+    g = { mode, key: mode === "daily" ? seedOrKey : null, seed: mode === "daily" ? null : seedOrKey, puzzle, par: puzzle.v === 2 ? K.parBudget(L, puzzle) : K.parNetwork(L, puzzle.cells), segs: [], anchor: null, done: false, result: null };
     if (mode === "daily") {
       const saved = ctx.storage.get(`d:${seedOrKey}`, null);
       if (saved && Array.isArray(saved.segs) && !K.networkCost(L, saved.segs.flat()).error) {
@@ -131,12 +135,13 @@ export async function start(ctx) {
       const ok = (c) => termAt(c) >= 0 || net.has(c);
       const near = ok(cell) ? cell : hexmap.within(cell, 2, ok).sort((a, b) => hexmap.dist(cell, a) - hexmap.dist(cell, b) || a - b)[0];
       if (near != null) { g.anchor = near; refresh(); }
-      else ctx.toast("Start from one of the five metros (gold) or from your own track");
+      else ctx.toast(v2() ? "Start from the hub (⌂), another metro or your own track" : "Start from one of the five metros (gold) or from your own track");
       return;
     }
     if (cell === g.anchor) { g.anchor = null; preview = null; refresh(); return; }
     const r = routeTo(cell);
     if (!r) { ctx.toast("No way to build there (open sea or across the border)"); return; }
+    if (v2() && r.add > left() + 1e-9) { ctx.toast(`Over budget: that costs ${r.add} cr and you have ${left()} cr left`); return; }
     if (r.segEdges.length) g.segs.push(r.segEdges);
     g.anchor = cell;
     preview = null;
@@ -155,7 +160,7 @@ export async function start(ctx) {
   function toggleCut() { if (locked() || (!g.cutting && !g.segs.length)) return; g.cutting = !g.cutting; g.anchor = null; preview = null; refresh(); }
   function clearAll() { if (locked()) return; g.segs = []; g.anchor = null; preview = null; save(); refresh(); }
   function finish() {
-    if (locked() || joined() < K.TERMINALS) return;
+    if (locked() || (v2() ? joined() < 1 : joined() < K.TERMINALS)) return;
     const r = K.scoreNetwork(L, g.puzzle, edges(), g.par);
     if (r.error) { ctx.toast(r.error); return; }
     g.done = true; g.result = r; g.anchor = null; preview = null;
@@ -215,7 +220,8 @@ export async function start(ctx) {
       c.font = "600 12.5px system-ui, sans-serif";
       g.puzzle.cells.forEach((cell, i) => {
         const [sx, sy] = cam.toScreen(grid.cx(cell), grid.cy(cell));
-        const text = cityById.get(g.puzzle.ids[i])?.name || "";
+        const name = cityById.get(g.puzzle.ids[i])?.name || "";
+        const text = v2() ? `${i === 0 ? "⌂ " : ""}${name} · ${peopleText(g.puzzle.pops[i])}` : name;
         const w = c.measureText(text).width + 12;
         const x = Math.min(cam.w - w - 4, Math.max(4, sx - w / 2)), y = sy + 13;
         c.fillStyle = "rgba(14,18,24,.88)"; c.beginPath(); c.roundRect ? c.roundRect(x, y, w, 19, 4) : c.rect(x, y, w, 19); c.fill();
@@ -228,13 +234,14 @@ export async function start(ctx) {
     draw(c, cam) {
       if (!g || !preview || hover == null) return;
       const [sx, sy] = cam.toScreen(grid.cx(hover), grid.cy(hover));
-      const text = preview.add ? `+${preview.add} cr · ${K.dollars(preview.add)}` : "on your track (free)";
+      const over = v2() && preview.add > left() + 1e-9;
+      const text = preview.add ? `+${preview.add} cr · ${K.dollars(preview.add)}${over ? " · over budget" : ""}` : "on your track (free)";
       c.font = "600 12px system-ui, sans-serif";
       const w = c.measureText(text).width + 12;
       // above and to the left of the pointer: the map's own tooltip opens below and to the right
       const x = Math.max(4, sx - w - 10), y = Math.max(4, sy - 32);
       c.fillStyle = "rgba(14,18,24,.9)"; c.beginPath(); c.roundRect ? c.roundRect(x, y, w, 20, 4) : c.rect(x, y, w, 20); c.fill();
-      c.fillStyle = "#ffe2b0"; c.fillText(text, x + 6, y + 14);
+      c.fillStyle = over ? "#ff9c8a" : "#ffe2b0"; c.fillText(text, x + 6, y + 14);
     },
   });
   ctx.on("hover", (h) => {
@@ -287,32 +294,48 @@ export async function start(ctx) {
     if (!g) return;
     app.requestDraw?.();
     const names = g.puzzle.ids.map((id) => cityById.get(id)?.name || id);
-    const head = `<div class="lk-head"><span class="g-note">${g.mode === "daily" ? `Daily ${esc(g.key)}` : g.mode === "race" ? "Race" : "Practice"}</span><span class="g-note">Par ${g.par.cost} cr · ${K.dollars(g.par.cost)}</span></div>${race.active ? race.html() : ""}`;
-    const list = `<ul class="lk-metros">${names.map((n) => `<li>▪ ${esc(n)}</li>`).join("")}</ul>`;
+    const head = `<div class="lk-head"><span class="g-note">${g.mode === "daily" ? `Daily ${esc(g.key)}` : g.mode === "race" ? "Race" : "Practice"}</span><span class="g-note">${v2() ? `Budget ${g.puzzle.budget} cr · ${K.dollars(g.puzzle.budget)}` : `Par ${g.par.cost} cr · ${K.dollars(g.par.cost)}`}</span></div>${race.active ? race.html() : ""}`;
+    const onHub = v2() ? new Set(K.joinedToHub(g.puzzle, edges())) : null;
+    const list = v2()
+      ? `<ul class="lk-metros v2">${names.map((n, i) => `<li class="${i === 0 || onHub.has(g.puzzle.cells[i]) ? "on" : ""}">${i === 0 ? "⌂" : onHub.has(g.puzzle.cells[i]) ? "✓" : "▪"} ${esc(n)} <span class="g-note">${peopleText(g.puzzle.pops[i])}</span></li>`).join("")}</ul>`
+      : `<ul class="lk-metros">${names.map((n) => `<li>▪ ${esc(n)}</li>`).join("")}</ul>`;
     if (g.done) {
       const r = g.result, st = ctx.storage.get("stats", null);
-      const vs = r.cost < r.par ? `${Math.round((1 - r.cost / r.par) * 1000) / 10}% under par!` : r.cost === r.par ? "exactly par" : `${Math.round((r.cost / r.par - 1) * 1000) / 10}% over par`;
+      const vs = v2() ? "" : r.cost < r.par ? `${Math.round((1 - r.cost / r.par) * 1000) / 10}% under par!` : r.cost === r.par ? "exactly par" : `${Math.round((r.cost / r.par - 1) * 1000) / 10}% over par`;
       body.innerHTML = `${head}<h3 class="lk-final">${r.score} <small>points</small></h3>
-        <p>Your network: <b>${r.cost} cr</b> (${K.dollars(r.cost)}), ${vs}. <span class="g-note">Par (dashed green) ${r.par} cr.</span></p>
+        ${v2() ? `<p>Your network joins <b>${r.joined}</b> metro${r.joined === 1 ? "" : "s"} to the hub: <b>${peopleText(r.people)}</b> people for ${r.cost} of ${g.puzzle.budget} cr. <span class="g-note">Par (dashed green) joins ${g.par.joined.length}: ${peopleText(r.par)} people.</span></p>`
+          : `<p>Your network: <b>${r.cost} cr</b> (${K.dollars(r.cost)}), ${vs}. <span class="g-note">Par (dashed green) ${r.par} cr.</span></p>`}
         ${list}
         <div class="g-row"><button class="g-btn primary" data-act="share">Copy result</button><button class="g-btn" data-act="practice">Practice puzzle</button><button class="g-btn" data-act="race-create" title="Race friends on the same five metros">Race friends</button>${g.mode !== "daily" ? `<button class="g-btn" data-act="daily">Today's puzzle</button>` : ""}</div>
         ${g.mode === "daily" ? nextDailyHtml("link") : ""}${boardHtml()}${st && g.mode === "daily" ? `<p class="g-note">Days played ${st.played} · best ${st.best}</p>` : ""}${how()}`;
       return;
     }
     const c = cost(), j = joined();
-    const est = j === K.TERMINALS ? K.scoreFor(g.par.cost, c) : null;
-    body.innerHTML = `${head}<p class="lk-q">Join all five metros by rail, as cheaply as you can.</p>${list}
-      <div class="lk-stats"><div class="g-stat"><b>${c}</b><span>cr spent</span></div><div class="g-stat"><b>${j}/${K.TERMINALS}</b><span>joined</span></div><div class="g-stat"><b>${est ?? "–"}</b><span>score</span></div></div>
+    const live = v2() && j ? K.scoreNetwork(L, g.puzzle, edges(), g.par) : null;
+    const est = v2() ? (live && !live.error ? live.score : null) : j === K.TERMINALS ? K.scoreFor(g.par.cost, c) : null;
+    body.innerHTML = v2()
+      ? `${head}<p class="lk-q">You have <b>${g.puzzle.budget} cr</b>. Join the metros worth the most people to your hub (⌂) by rail; you can't afford them all.</p>${list}
+      <div class="lk-stats"><div class="g-stat"><b>${left()}</b><span>cr left</span></div><div class="g-stat"><b>${peopleText(live?.people || 0)}</b><span>${j} joined</span></div><div class="g-stat"><b>${est ?? "–"}</b><span>score</span></div></div>`
+      : `${head}<p class="lk-q">Join all five metros by rail, as cheaply as you can.</p>${list}
+      <div class="lk-stats"><div class="g-stat"><b>${c}</b><span>cr spent</span></div><div class="g-stat"><b>${j}/${K.TERMINALS}</b><span>joined</span></div><div class="g-stat"><b>${est ?? "–"}</b><span>score</span></div></div>`;
+    body.innerHTML += `
       <p class="g-note lk-hint">${g.cutting ? "Click a stretch of your track (red) to remove it, up to the next junction or metro. Press X again to cancel." : g.anchor == null ? "Click a gold metro (or your track) to build from it." : `Building from ${termAt(g.anchor) >= 0 ? esc(names[termAt(g.anchor)]) : "your track"}: click anywhere to lay the cheapest track there. Click the start again (or Esc) to stop.`}</p>
-      <div class="g-row"><button class="g-btn primary" data-act="finish" ${j === K.TERMINALS ? "" : "disabled"}>Finish <kbd>⏎</kbd></button><button class="g-btn" data-act="undo" ${g.segs.length ? "" : "disabled"}>Undo <kbd>⌫</kbd></button><button class="g-btn${g.cutting ? " on" : ""}" data-act="cut" ${g.segs.length ? "" : "disabled"} title="Then click a stretch of your track to remove it">✂ Remove <kbd>X</kbd></button><button class="g-btn" data-act="clear" ${g.segs.length ? "" : "disabled"}>Clear</button></div>
+      <div class="g-row"><button class="g-btn primary" data-act="finish" ${(v2() ? j >= 1 : j === K.TERMINALS) ? "" : "disabled"}>Finish <kbd>⏎</kbd></button><button class="g-btn" data-act="undo" ${g.segs.length ? "" : "disabled"}>Undo <kbd>⌫</kbd></button><button class="g-btn${g.cutting ? " on" : ""}" data-act="cut" ${g.segs.length ? "" : "disabled"} title="Then click a stretch of your track to remove it">✂ Remove <kbd>X</kbd></button><button class="g-btn" data-act="clear" ${g.segs.length ? "" : "disabled"}>Clear</button></div>
       ${how()}`;
   }
-  const how = () => `<details class="lk-how"><summary>How it works</summary><p>Costs are Mainline's: each link between
+  const how = () => v2() ? `<details class="lk-how"><summary>How it works</summary><p>Costs are Mainline's: each link between
+    two hexes costs credits for its relief, land cover and river crossings (1 cr ≈ $20M); real rail lines are upgrades at
+    about half price. Your budget is ${Math.round(K.BUDGET_SHARE * 100)}% of what joining all eight would cost, so choose: a big metro behind the
+    mountains, or two smaller ones on the flat? Track you own is free to route along, so junctions stretch the budget.
+    Only metros joined to the hub count. Score = 1000 × your people ÷ par's (the game's own best of three greedy plans).
+    One puzzle a day, the same for everyone.</p></details>` : `<details class="lk-how"><summary>How it works</summary><p>Costs are Mainline's: each link between
     two hexes costs credits for its relief, land cover and river crossings (1 cr ≈ $20M); real rail lines are upgrades at
     about half price, so following them pays. Track you already own is free to route along, so a junction in the right
     place serves two metros at once. Par is the game's own good network; matching it scores 1000, 10% over scores 751,
     and a cheaper one scores more. One puzzle a day, the same for everyone.</p></details>`;
-  const share = () => `Rail Link ${g.mode === "daily" ? g.key : "practice"} · ${g.result.score} pts\n${g.result.cost} cr vs par ${g.result.par} ${g.result.cost <= g.result.par ? "🟩" : g.result.score >= 750 ? "🟨" : "🟧"}`;
+  const share = () => v2()
+    ? `Rail Link ${g.mode === "daily" ? g.key : "practice"} · ${g.result.score} pts\n${g.result.joined} metros, ${peopleText(g.result.people)} people (par ${peopleText(g.result.par)}) ${g.result.score >= 1000 ? "🟩" : g.result.score >= 800 ? "🟨" : "🟧"}`
+    : `Rail Link ${g.mode === "daily" ? g.key : "practice"} · ${g.result.score} pts\n${g.result.cost} cr vs par ${g.result.par} ${g.result.cost <= g.result.par ? "🟩" : g.result.score >= 750 ? "🟨" : "🟧"}`;
 
   body.addEventListener("click", (e) => {
     const t = e.target.closest("[data-act]");

@@ -8,12 +8,23 @@
 // around it (RADIUS 1, about 75 km across), inside the region only. Settlements stand at least MIN_APART hexes apart,
 // so their circles never overlap. Par: the game's own placement (the best circle first, then the best one that keeps
 // its distance, and so on). Score = 1000 × your people ÷ par's.
+//
+// Rules v2 (practice, races, and dailies from V2_FROM on; earlier days keep v1 so their boards stay fair): a
+// settlement also reaches the next ring out (RADIUS 2) at half weight, so a near miss still counts for something.
+// Rings can overlap; a hex counts once, at the best weight any settlement gives it, credited to that settlement (the
+// first one on a tie). Par v2 is greedy on what each new site adds.
 import { makeRng } from "../../shared/rng.js";
 
 export const SITES = 5;
 export const RADIUS = 1;
 export const MIN_APART = 3;
 export const MAX_SCORE = 2000; // a bound for race progress
+export const V2_FROM = "2026-11-30";
+export const OUTER_WEIGHT = 0.5; // v2: the second ring
+/** The rules version for a seed: 1 for dailies before V2_FROM, else 2. */
+export const versionOf = (seed) => { const m = /^settle:(\d{4}-\d{2}-\d{2})$/.exec(seed); return m && m[1] < V2_FROM ? 1 : 2; };
+/** How far a settlement reaches under the puzzle's rules (hex steps). */
+export const reachOf = (puzzle) => (puzzle.v === 2 ? 2 : RADIUS);
 
 export const REGIONS = [
   { id: "pnw", name: "the Pacific Northwest", states: ["WA", "OR", "ID"] },
@@ -72,10 +83,10 @@ export function settleEnv({ world, counties }, hexmap) {
   return { world, hexmap, cellPop, regionCells };
 }
 
-/** The region for a seed: {region: regionId}. */
+/** The region for a seed: {region: regionId, v: rules version}. */
 export function settlePuzzle(seed) {
   const rng = makeRng(seed);
-  return { region: REGIONS[Math.floor(rng.next() * REGIONS.length)].id };
+  return { region: REGIONS[Math.floor(rng.next() * REGIONS.length)].id, v: versionOf(seed) };
 }
 export const dailySeed = (key) => `settle:${key}`;
 export const practiceSeed = (seed) => `settle-practice:${seed}`;
@@ -86,16 +97,33 @@ const inRegionSet = (E, puzzle) => {
   return E._sets.get(puzzle.region);
 };
 
-/** People within RADIUS of a cell, counting the region's hexes only. */
-export function catchment(E, puzzle, cell) {
+/** [[cell, weight]…] a settlement at `cell` reaches (region hexes only). */
+export function reachCells(E, puzzle, cell) {
   const inR = inRegionSet(E, puzzle);
+  const out = [];
+  for (const c of E.hexmap.within(cell, reachOf(puzzle))) if (inR.has(c)) out.push([c, E.hexmap.dist(c, cell) <= RADIUS ? 1 : OUTER_WEIGHT]);
+  return out;
+}
+
+/** People a settlement at `cell` reaches on its own. */
+export function catchment(E, puzzle, cell) {
   let n = 0;
-  for (const c of E.hexmap.within(cell, RADIUS)) if (inR.has(c)) n += E.cellPop[c];
+  for (const [c, w] of reachCells(E, puzzle, cell)) n += E.cellPop[c] * w;
   return n;
+}
+
+/** People several settlements reach together (each hex once, at its best weight): {people, each: [credited]}. */
+export function reachAll(E, puzzle, sites) {
+  const best = new Map(); // cell → [weight, site index]
+  sites.forEach((s, i) => { for (const [c, w] of reachCells(E, puzzle, s)) { const b = best.get(c); if (!b || w > b[0]) best.set(c, [w, i]); } });
+  const each = sites.map(() => 0);
+  for (const [c, [w, i]] of best) each[i] += E.cellPop[c] * w;
+  return { people: each.reduce((a, b) => a + b, 0), each };
 }
 
 /** Par: {sites: [cell × SITES], people} (see the header). */
 export function parSites(E, puzzle) {
+  if (puzzle.v === 2) return parSitesV2(E, puzzle);
   const cells = [...E.regionCells.get(puzzle.region)];
   const scored = cells.map((c) => [c, catchment(E, puzzle, c)]).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
   const sites = [];
@@ -105,6 +133,27 @@ export function parSites(E, puzzle) {
     if (sites.length === SITES) break;
   }
   return { sites, people };
+}
+
+/** Par v2: greedy on the people each new site adds (sites MIN_APART apart). */
+function parSitesV2(E, puzzle) {
+  const cells = [...E.regionCells.get(puzzle.region)];
+  const reach = new Map(cells.map((c) => [c, reachCells(E, puzzle, c)]));
+  const got = new Map(); // cell → weight already reached
+  const sites = [];
+  for (let k = 0; k < SITES; k++) {
+    let pick = -1, gain = -1;
+    for (const c of cells) {
+      if (!sites.every((s) => E.hexmap.dist(s, c) >= MIN_APART)) continue;
+      let g = 0;
+      for (const [h, w] of reach.get(c)) { const had = got.get(h) || 0; if (w > had) g += E.cellPop[h] * (w - had); }
+      if (g > gain) { gain = g; pick = c; }
+    }
+    if (pick < 0) break;
+    sites.push(pick);
+    for (const [h, w] of reach.get(pick)) if (w > (got.get(h) || 0)) got.set(h, w);
+  }
+  return { sites, people: Math.round(reachAll(E, puzzle, sites).people) };
 }
 
 /** Why a site can't go at `cell` given the others, or null. */
@@ -123,7 +172,7 @@ export function scoreSites(E, puzzle, sites, par = parSites(E, puzzle)) {
     const why = siteProblem(E, puzzle, sites.slice(0, i), sites[i]);
     if (why) return { error: why };
   }
-  const each = sites.map((c) => Math.round(catchment(E, puzzle, c)));
+  const each = puzzle.v === 2 ? reachAll(E, puzzle, sites).each.map(Math.round) : sites.map((c) => Math.round(catchment(E, puzzle, c)));
   const people = each.reduce((a, b) => a + b, 0);
   return { score: par.people ? Math.round((1000 * people) / par.people) : 0, people, par: par.people, each };
 }

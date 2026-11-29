@@ -19,7 +19,7 @@ device codes (Google built, off until its secrets exist).
 
 ## How to work on it
 
-- Tests: `node --test tests/js/*.test.mjs` (188 passing) and `uv run python -m unittest discover -s tests -q`.
+- Tests: `node --test tests/js/*.test.mjs` (191 passing) and `uv run python -m unittest discover -s tests -q`.
 - Local, everything (boards, races, login): `uv run python -m pipeline package`, then
   `npx wrangler@4 d1 migrations apply usaciv --local`, then `npx wrangler@4 dev --port 8788`. The dev server serves
   `dist/usaciv`, so run `pipeline package` again after editing `web/`.
@@ -34,6 +34,10 @@ device codes (Google built, off until its secrets exist).
   `web/js/games/shared/nextdaily.js`, a migration, and the game list in `tests/js/duel.test.mjs`.
 
 ## Latest (2026-11-29)
+
+Playtest round (see ROADMAP "Playtest and three redesigns"): Road Trip, Rail Link and Settle have new rules from the
+2026-11-30 puzzles (versioned by date in their sims: `versionOf(seed)`, `V2_FROM`); many small fixes. Verdict from the
+playtest: strongest are Which Metro?, Metro Ranking, Metro Duel, Mystery State, Ballpark; Districts promising but long.
 
 New daily **Mystery State** (six guesses; distance, direction and higher/lower Census numbers; `web/js/games/mystery/`,
 migration 0016, `scripts/smoke/smoke-mystery.mjs`). Districts, Settle and Mystery State have **Download image**.

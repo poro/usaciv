@@ -183,6 +183,23 @@ labels the answer and each wrong guess on the map.
   sit in its city. Score = 1000 × your people ÷ par's (greedy). Practice, races; the server scores the sites
   (`/api/settle/daily`).
 
+## Playtest and three redesigns (2026-11-29)
+
+A hands-on playtest of every mode, plus a scripted stress test of races, versus rooms and daily boards (18 race rooms
+up to 8 players, versus games to the end, concurrent submissions; no scoring or desync bugs). Three dailies were not
+fun yet and got new rules from the 2026-11-30 puzzles (earlier days keep theirs, so their boards stay fair):
+- **Road Trip**: eight stops, measured in driving time on the real roads (Interstates fast, elsewhere slow), so the
+  straight-line loop is often not the fastest; the map draws the actual drives.
+- **Rail Link**: a budget and a choice. Eight metros with their populations, a hub, and 55% of what joining them all
+  would cost: join the ones worth the most people. Score by people joined against par.
+- **Settle**: the next ring out counts at half, so a settlement one or two hexes off still scores (one hex off par
+  ~720–940 instead of ~400–850).
+Fixes from the playtest: quick clicks on the map were dropped (all but the last); Road Trip's stop list is clickable;
+Lens Detective explains each lens in plain words and shows the whole country; Districts frames the state fully and
+shows a balance meter; a race lobby leaver no longer holds a seat or keeps the race open, a departed host hands over;
+race progress is sent trailing (not dropped inside the 250 ms window) and Rail Link's count can go down after an undo;
+a concurrent duplicate daily submission is marked `stored`.
+
 ## New mode: Mystery State, and share images (2026-11-29)
 
 - `web/js/games/mystery/`: one of the 48 contiguous states is hidden; type a state or click one on the map. Each

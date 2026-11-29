@@ -13,7 +13,7 @@ const me = (await call("POST", "/api/player", { name: "Smoke Test" })).d;
 try {
   const key = new Date().toISOString().slice(0, 10);
   const p = K.linkPuzzle(pool, L, K.dailySeed(key));
-  const par = K.parNetwork(L, p.cells);
+  const par = p.v === 2 ? K.parBudget(L, p) : K.parNetwork(L, p.cells);
   console.log("daily expect 1000:", JSON.stringify(await call("POST", "/api/link/daily", { key, edges: par.edges }, me.token)));
   console.log("today.link", JSON.stringify((await call("GET", "/api/today", undefined, me.token)).d.games.link));
   console.log("stats.lk.best", (await call("GET", "/api/account/stats", undefined, me.token)).d.lk.best);
@@ -28,7 +28,7 @@ try {
       if (m.room.status === "lobby" && rooms.length === 1) ws.send(JSON.stringify({ t: "start" }));
       else if (m.room.status === "live" && !m.room.players[0].done) {
         const pp = K.linkPuzzle(pool, L, K.practiceSeed(m.room.seed));
-        ws.send(JSON.stringify({ t: "finish", edges: K.parNetwork(L, pp.cells).edges }));
+        ws.send(JSON.stringify({ t: "finish", edges: (pp.v === 2 ? K.parBudget(L, pp) : K.parNetwork(L, pp.cells)).edges }));
       } else if (m.room.status === "done") res();
     };
     ws.onerror = rej;

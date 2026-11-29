@@ -14,15 +14,19 @@ import { esc } from "../../format.js";
 import * as T from "./sim/trip.js";
 
 const utcKey = () => new Date().toISOString().slice(0, 10);
-const kmFmt = (n) => `${Math.round(n).toLocaleString("en-US")} km`;
+const kmText = (n) => `${Math.round(n).toLocaleString("en-US")} km`;
+const minText = (n) => { const m = Math.round(n); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min` : `${m} min`; };
 
 export async function start(ctx) {
   const { app } = ctx;
   loadCss(ctx, "css/games/trip.css");
   const body = ctx.dock("left", { width: 330, title: "Road Trip" });
   body.classList.add("tr");
-  const pool = T.tripPool(ctx.cities);
+  const infrastructure = ctx.data.infrastructure || (await ctx.loadData("infrastructure"));
+  const pool = T.tripPool(ctx.cities, T.driveEnv({ world: ctx.data.world, infrastructure }, ctx.hexmap));
   const grid = ctx.hexmap.grid;
+  const kmFmt = (n) => (g?.trip.v === 2 ? minText(n) : kmText(n)); // v2 trips are measured in driving time
+  const N = () => g.trip.stops.length;
   app.setCitiesHidden(true); // our own labels name the stops; the banners would only clutter
   ctx.onCleanup(() => { app.setCitiesHidden(false); app.setHighlight?.(null); app.invalidate?.(); });
 
@@ -32,14 +36,14 @@ export async function start(ctx) {
   const online = { avail: false, status: "idle", res: null, board: null, err: null };
 
   // Races (shared/race.js): everyone plays the same practice seed; the room scores the result.
-  const race = makeRace({ ctx, game: "trip", onLive: (seed) => newGame("race", seed), onChange: () => refresh(), label: (p) => (p.done ? `${p.score}` : `${p.round}/6 stops`) });
+  const race = makeRace({ ctx, game: "trip", onLive: (seed) => newGame("race", seed), onChange: () => refresh(), label: (p) => (p.done ? `${p.score}` : `${p.round} stops`) });
   function newGame(mode, seedOrKey) {
     const trip = T.tripFor(pool, mode === "daily" ? T.dailySeed(seedOrKey) : `trip-practice:${seedOrKey}`);
     g = { mode, key: mode === "daily" ? seedOrKey : null, seed: mode === "daily" ? null : seedOrKey, trip, order: [], done: false, result: null };
     if (mode === "daily") {
       const saved = ctx.storage.get(`d:${seedOrKey}`, null);
-      if (Array.isArray(saved) && saved.every((id) => trip.stops.some((s) => s.id === id))) g.order = saved.slice(0, T.STOPS);
-      if (g.order.length === T.STOPS) finish({ quiet: true });
+      if (Array.isArray(saved) && saved.every((id) => trip.stops.some((s) => s.id === id))) g.order = saved.slice(0, N());
+      if (g.order.length === N()) finish({ quiet: true });
     }
     online.status = "idle"; online.res = null; online.board = null; online.err = null;
     ctx.setParam(mode === "daily" ? null : mode === "race" ? `race-${race.code}` : `p-${seedOrKey}`);
@@ -64,7 +68,7 @@ export async function start(ctx) {
     g.order.push(id);
     save();
     if (g.mode === "race") race.progress({ round: g.order.length, score: 0 });
-    if (g.order.length === T.STOPS) finish();
+    if (g.order.length === N()) finish();
     else refresh();
   }
   function undo() {
@@ -101,10 +105,14 @@ export async function start(ctx) {
   }
 
   // --- map -----------------------------------------------------------------------------------------------------
+  // straight legs in v1 trips; the fastest drive along the roads in v2
   function path(c, ms) {
     c.beginPath();
     c.moveTo(ms[0].x, ms[0].y);
-    for (const m of ms.slice(1)) c.lineTo(m.x, m.y);
+    for (let i = 1; i < ms.length; i++) {
+      if (g.trip.v === 2) for (const cell of T.driveRoute(g.trip, ms[i - 1].id, ms[i].id).slice(1)) c.lineTo(grid.cx(cell), grid.cy(cell));
+      else c.lineTo(ms[i].x, ms[i].y);
+    }
   }
   const myOverlays = []; // also drawn into the share image
   const addOv = (o) => { myOverlays.push(o); ctx.addOverlay(o); };
@@ -116,7 +124,7 @@ export async function start(ctx) {
       const st = g.trip.start;
       const yours = [st, ...g.order.map(stopById)];
       if (g.done) yours.push(st);
-      else if (hover && g.order.length < T.STOPS) {
+      else if (hover && g.order.length < N()) {
         const h = stopAt(hover);
         if (h) yours.push(h);
       }
@@ -216,7 +224,8 @@ export async function start(ctx) {
     if (!g) return;
     app.requestDraw?.(); // the map overlays follow the game state
     const st = g.trip.start;
-    const sofar = T.loopKm(st, g.order.map(stopById)) - (g.order.length ? T.km(stopById(g.order.at(-1)), st) : 0);
+    const sofar = T.legsOf(g.trip, g.order, false);
+    const homeLeg = g.order.length ? T.legsOf(g.trip, g.order, true) - sofar : 0;
     const list = g.trip.stops.map((p) => {
       const k = g.order.indexOf(p.id);
       return `<li class="${k >= 0 ? "on" : ""}" data-stop="${esc(p.id)}" role="button" tabindex="0"><span class="n">${k >= 0 ? k + 1 : "·"}</span>${esc(p.name)} <span class="muted">${esc(p.states.join("-"))}</span></li>`;
@@ -227,7 +236,7 @@ export async function start(ctx) {
       body.innerHTML = `${race.active ? race.html() : ""}<p class="g-note">${g.mode === "daily" ? `Daily ${esc(g.key)}` : g.mode === "race" ? "Race" : "Practice"} · from ${esc(st.name)}</p>
         <h3 class="tr-final">${r.points} <small>of ${T.MAX_POINTS}</small></h3>
         <p>Your loop: <b>${kmFmt(r.km)}</b> · best possible: <b>${kmFmt(r.best)}</b>${r.points === T.MAX_POINTS ? " · <b class=\"ok\">perfect!</b>" : ` (+${(((r.km - r.best) / r.best) * 100).toFixed(1)}%)`}</p>
-        <p class="g-note">Orange: your route. Dashed green: the shortest loop.</p>
+        <p class="g-note">Orange: your route. Dashed green: the ${g.trip.v === 2 ? "fastest" : "shortest"} loop.</p>
         <ol class="tr-order">${[...g.order.map(stopById)].map((p) => `<li>${esc(p.name)}</li>`).join("")}</ol>
         <div class="g-row"><button class="g-btn primary" data-act="share">Copy result</button><button class="g-btn" data-act="practice">${g.mode === "practice" ? "Another trip" : "Practice trip"}</button><button class="g-btn" data-act="race-create" title="Race friends on the same trip">Race friends</button><button class="g-btn" data-act="image" title="A PNG of your route and the best one">Download image</button>
           ${g.mode === "practice" ? `<button class="g-btn" data-act="daily">Today's trip</button>` : ""}</div>
@@ -236,12 +245,18 @@ export async function start(ctx) {
       return;
     }
     body.innerHTML = `${race.active ? race.html() : ""}<p class="g-note">${g.mode === "daily" ? `Daily ${esc(g.key)}` : g.mode === "race" ? "Race" : "Practice"}</p>
-      <p class="tr-q">Leave <b>${esc(st.name)}</b> (⌂), visit all six, and come home by the shortest loop. Click the stops in order (on the map or in the list).</p>
+      <p class="tr-q">Leave <b>${esc(st.name)}</b> (⌂), visit all ${N() === 6 ? "six" : N()}, and come home by the ${g.trip.v === 2 ? "fastest drive" : "shortest loop"}. Click the stops in order (on the map or in the list).</p>
       <ul class="tr-stops">${list}</ul>
-      <p class="tr-km">So far: <b>${kmFmt(sofar)}</b>${g.order.length ? ` · then ${kmFmt(T.km(stopById(g.order.at(-1)), st))} home` : ""}</p>
+      <p class="tr-km">So far: <b>${kmFmt(sofar)}</b>${g.order.length ? ` · then ${kmFmt(homeLeg)} home` : ""}</p>
       <div class="g-row"><button class="g-btn" data-act="undo" ${g.order.length ? "" : "disabled"}>Undo <kbd>Z</kbd></button></div>${how()}`;
   }
-  const how = () => `<details class="tr-how"><summary>How it works</summary><p>Six real metros within 900 km of the start,
+  const how = () => g?.trip.v === 2
+    ? `<details class="tr-how"><summary>How it works</summary><p>Eight real metros within 900 km of the start. Each leg is
+    the fastest drive on the real roads: Interstates at 105 km/h, other major highways at 80, anywhere else at 30, so
+    the fastest loop follows the Interstates, not the straight lines. The best loop is found by trying all 40,320
+    orders; your score is the best loop's time divided by yours, to the 4th power, × 1000 (10% slower scores 683). One
+    trip a day for everyone; the board takes your first route.</p></details>`
+    : `<details class="tr-how"><summary>How it works</summary><p>Six real metros within 900 km of the start,
     straight-line distances between metro centres. The best loop is found by trying all 720 orders; your score is the best
     loop's length divided by yours, to the 4th power, × 1000 (10% longer than the best scores 683). One trip a day for everyone; the board takes your first route.</p></details>`;
   const share = () => `Road Trip ${g.mode === "daily" ? g.key : "practice"} · ${g.result.points}/1000 · ${kmFmt(g.result.km)} (best ${kmFmt(g.result.best)})`;

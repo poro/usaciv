@@ -7,6 +7,12 @@
 // Steiner tree problem). Par is a good network found by the game itself: from each metro in turn, keep joining the
 // nearest unjoined metro by its cheapest path to the network so far, and keep the cheapest result. Score =
 // 1000 × (par ÷ your cost)³, so matching par scores 1000, 10% over par 751, and a better network more than 1000.
+//
+// Rules v2 (practice, races, and dailies from V2_FROM on; earlier days keep v1 so their boards stay fair): a budget
+// and a choice. TERMINALS_V2 metros; the first is the hub (your railway's home). You have BUDGET_SHARE of what it
+// would cost to join them all; join the metros worth the most people to the hub's network without going over. Score =
+// 1000 × the people in the metros joined to the hub (the hub itself not counted) ÷ par's. Par v2 is the best of three
+// greedy plans from the hub (most people per credit, cheapest next, biggest that still fits).
 import { makeRng } from "../../shared/rng.js";
 import { riverCrossings, realRail, costTable, USD_PER_CREDIT } from "../../mainline/sim/costs.js";
 
@@ -16,6 +22,12 @@ export const NEAR_KM = [200, 700]; // the other metros' distance from the first 
 export const MIN_APART_KM = 170; // between any two metros
 export const MAX_EDGES = 3000;
 export const MAX_SCORE = 2000; // a bound for race progress; real scores stay well under it
+export const V2_FROM = "2026-11-30";
+export const TERMINALS_V2 = 8;
+export const NEAR_KM_V2 = [150, 750];
+export const BUDGET_SHARE = 0.55;
+/** The rules version for a seed: 1 for dailies before V2_FROM, else 2. */
+export const versionOf = (seed) => { const m = /^link:(\d{4}-\d{2}-\d{2})$/.exec(seed); return m && m[1] < V2_FROM ? 1 : 2; };
 export { USD_PER_CREDIT };
 
 /** The cost model over the whole map: {hexmap, table (Float32Array, cell × 6 + direction → credits or Infinity)}. */
@@ -29,29 +41,92 @@ export function linkPool(cities, L) {
   const g = L.hexmap.grid;
   const buildable = (cell) => { for (let d = 0; d < 6; d++) if (L.table[cell * 6 + d] < Infinity) return true; return false; };
   return cities.filter((c) => c.metro && c.population >= MIN_POP && c.cell >= 0 && c.cell < g.size && buildable(c.cell))
-    .map((c) => ({ id: c.id, name: c.name, cell: c.cell }))
+    .map((c) => ({ id: c.id, name: c.name, cell: c.cell, pop: Math.round(c.population) }))
     .sort((a, b) => (a.id < b.id ? -1 : 1));
 }
 
-/** The puzzle for a seed: {ids: [cityId × TERMINALS], cells: [cell × TERMINALS]}. */
+/**
+ * The puzzle for a seed: {v, ids: [cityId…], cells: [cell…]}; v2 adds pops: [people…] and budget (credits). The first
+ * metro is the hub in v2.
+ */
 export function linkPuzzle(pool, L, seed) {
+  const v = versionOf(seed);
+  const n = v === 2 ? TERMINALS_V2 : TERMINALS, near0 = v === 2 ? NEAR_KM_V2 : NEAR_KM;
   const rng = makeRng(seed);
   const km = (a, b) => L.hexmap.km(a.cell, b.cell);
   for (let tries = 0; tries < 200; tries++) {
     const first = pool[Math.floor(rng.next() * pool.length)];
-    const near = pool.filter((c) => c !== first && km(c, first) >= NEAR_KM[0] && km(c, first) <= NEAR_KM[1]);
+    const near = pool.filter((c) => c !== first && km(c, first) >= near0[0] && km(c, first) <= near0[1]);
     const chosen = [first];
-    while (near.length && chosen.length < TERMINALS) {
+    while (near.length && chosen.length < n) {
       const c = near.splice(Math.floor(rng.next() * near.length), 1)[0];
       if (chosen.every((o) => km(o, c) >= MIN_APART_KM)) chosen.push(c);
     }
-    if (chosen.length < TERMINALS) continue;
+    if (chosen.length < n) continue;
     // every metro must be reachable from the first (islands, peninsulas behind open water)
     const reach = dijkstra(L, [first.cell]);
     if (!chosen.every((c) => reach.dist[c.cell] < Infinity)) continue;
-    return { ids: chosen.map((c) => c.id), cells: chosen.map((c) => c.cell) };
+    const puzzle = { v, ids: chosen.map((c) => c.id), cells: chosen.map((c) => c.cell) };
+    if (v === 2) {
+      puzzle.pops = chosen.map((c) => c.pop || 0);
+      puzzle.budget = round1(BUDGET_SHARE * greedyTree(L, puzzle.cells[0], puzzle.cells.slice(1), Infinity, () => 0).cost);
+    }
+    return puzzle;
   }
   throw new Error("linkPuzzle: no puzzle found");
+}
+
+/**
+ * Grow a tree from `hub`, adding the target cells one by one by their cheapest path to the tree so far, choosing by
+ * `rank(cell, pathCost)` (highest first; ties to the lower cell) among those that fit the budget left.
+ * → {cost, edges, joined: [cells]}
+ */
+function greedyTree(L, hub, targets, budget, rank) {
+  const tree = new Set([hub]), edges = [], joined = [];
+  let cost = 0;
+  const left = new Set(targets);
+  while (left.size) {
+    const { dist, prev } = dijkstra(L, [...tree]);
+    let pick = -1, best = -Infinity;
+    for (const c of [...left].sort((a, b) => a - b)) {
+      if (!(dist[c] < Infinity) || cost + dist[c] > budget + 1e-9) continue;
+      const r = rank(c, dist[c]);
+      if (r > best) { best = r; pick = c; }
+    }
+    if (pick < 0) break;
+    const p = pathTo(prev, pick);
+    for (let i = 1; i < p.length; i++) { if (!tree.has(p[i]) || !tree.has(p[i - 1])) { edges.push([p[i - 1], p[i]]); cost += edgeCost(L, p[i - 1], p[i]); } tree.add(p[i]); }
+    left.delete(pick);
+    joined.push(pick);
+  }
+  return { cost: round1(cost), edges, joined };
+}
+
+/** The metros (cells) in the hub's piece of a network. */
+export function joinedToHub(puzzle, edges) {
+  const adj = new Map();
+  for (const [a, b] of edges) { (adj.get(a) || adj.set(a, []).get(a)).push(b); (adj.get(b) || adj.set(b, []).get(b)).push(a); }
+  const seen = new Set([puzzle.cells[0]]), stack = [puzzle.cells[0]];
+  while (stack.length) { const c = stack.pop(); for (const n of adj.get(c) || []) if (!seen.has(n)) { seen.add(n); stack.push(n); } }
+  return puzzle.cells.slice(1).filter((c) => seen.has(c));
+}
+const peopleOf = (puzzle, cells) => cells.reduce((s, c) => s + puzzle.pops[puzzle.cells.indexOf(c)], 0);
+
+/** Par v2: {people, cost, edges, joined: [cells]} — the best of three greedy plans within the budget. */
+export function parBudget(L, puzzle) {
+  const hub = puzzle.cells[0], rest = puzzle.cells.slice(1);
+  const pop = (c) => puzzle.pops[puzzle.cells.indexOf(c)];
+  const plans = [
+    greedyTree(L, hub, rest, puzzle.budget, (c, d) => pop(c) / Math.max(0.1, d)),
+    greedyTree(L, hub, rest, puzzle.budget, (c, d) => -d),
+    greedyTree(L, hub, rest, puzzle.budget, (c) => pop(c)),
+  ];
+  let best = null;
+  for (const p of plans) {
+    const people = peopleOf(puzzle, p.joined);
+    if (!best || people > best.people || (people === best.people && p.cost < best.cost)) best = { ...p, people };
+  }
+  return best;
 }
 export const dailySeed = (key) => `link:${key}`;
 export const practiceSeed = (seed) => `link-practice:${seed}`;
@@ -177,10 +252,20 @@ export function connectedCount(cells, edges) {
 /** 1000 × (par ÷ cost)³: plain multiplication, so every engine rounds it the same. */
 export function scoreFor(par, cost) { const r = par / cost; return Math.round(1000 * r * r * r); }
 
-/** Score a finished network: {score, cost, par} or {error} (it must join all the metros). */
-export function scoreNetwork(L, puzzle, edges, par = parNetwork(L, puzzle.cells)) {
+/**
+ * Score a finished network: {score, cost, par} or {error} (v1: it must join all the metros). v2: within the budget;
+ * {score, cost, people, par (par's people), joined (metros joined to the hub)}.
+ */
+export function scoreNetwork(L, puzzle, edges, par = puzzle.v === 2 ? parBudget(L, puzzle) : parNetwork(L, puzzle.cells)) {
   const n = networkCost(L, edges);
   if (n.error) return n;
+  if (puzzle.v === 2) {
+    if (n.cost > puzzle.budget + 1e-9) return { error: `the network costs ${n.cost} cr, over the ${puzzle.budget} cr budget` };
+    const joined = joinedToHub(puzzle, n.edges);
+    if (!joined.length) return { error: "join at least one metro to the hub" };
+    const people = peopleOf(puzzle, joined);
+    return { score: Math.min(MAX_SCORE, Math.round((1000 * people) / par.people)), cost: n.cost, people, par: par.people, joined: joined.length };
+  }
   if (connectedCount(puzzle.cells, n.edges) < puzzle.cells.length) return { error: "the network must join all five metros" };
   return { score: scoreFor(par.cost, n.cost), cost: n.cost, par: par.cost };
 }

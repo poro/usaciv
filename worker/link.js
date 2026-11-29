@@ -3,7 +3,7 @@
 // (worker/daily.js).
 import { makeDaily } from "./daily.js";
 import { makeHexMap } from "../web/js/games/shared/hexmap.js";
-import { linkEnv, linkPool, linkPuzzle, parNetwork, scoreNetwork, dailySeed } from "../web/js/games/link/sim/link.js";
+import { linkEnv, linkPool, linkPuzzle, parNetwork, parBudget, scoreNetwork, dailySeed } from "../web/js/games/link/sim/link.js";
 
 const parCache = new Map(); // seed → {puzzle, par}, per isolate (a puzzle's par takes a few dozen path searches)
 /** The puzzle and its par for a seed, cached. */
@@ -11,7 +11,7 @@ export function linkPuzzleFor({ L, pool }, seed) {
   let hit = parCache.get(seed);
   if (!hit) {
     const puzzle = linkPuzzle(pool, L, seed);
-    hit = { L, puzzle, par: parNetwork(L, puzzle.cells) };
+    hit = { L, puzzle, par: puzzle.v === 2 ? parBudget(L, puzzle) : parNetwork(L, puzzle.cells) };
     if (parCache.size > 64) parCache.delete(parCache.keys().next().value);
     parCache.set(seed, hit);
   }
@@ -26,7 +26,7 @@ const daily = makeDaily({
   detailOf: (body) => body.edges,
 });
 
-/** POST /api/link/daily {key, edges: [[cell, cell]…]} → {score, rank, total} (stored: true on a resubmission). */
+/** POST /api/link/daily {key, edges: [[cell, cell]…]} (from 2026-11-30: budget rules, score by people joined to the hub) → {score, rank, total} (stored: true on a resubmission). */
 export const submitLinkDaily = daily.submit;
 /** GET /api/link/daily/:key?limit=20 → {key, total, top: [{rank, name, score}], you} */
 export const linkDailyBoard = daily.board;

@@ -3,23 +3,36 @@
 import { json, error, readJson, requirePlayer, optionalPlayer, limitWrite, HttpError } from "./http.js";
 import { keyInWindow, utcToday } from "./rules.js";
 import { isDateKey } from "../web/js/games/whichMetro/sim/puzzle.js";
-import { tripPool, tripFor, dailySeed, scoreTrip } from "../web/js/games/trip/sim/trip.js";
+import { tripPool, tripFor as buildTrip, dailySeed, scoreTrip, driveEnv } from "../web/js/games/trip/sim/trip.js";
+import { makeHexMap } from "../web/js/games/shared/hexmap.js";
 import { loadMany } from "./data.js";
 
 const ASSET_BASE = { url: "https://usaciv.internal/" };
 let poolPromise = null;
 export const tripPoolFor = (env) => pool(env);
 const pool = (env) => {
-  poolPromise ||= loadMany(env, ASSET_BASE, ["cities"]).then((d) => tripPool(d.cities));
+  poolPromise ||= loadMany(env, ASSET_BASE, ["cities", "world", "infrastructure"])
+    .then((d) => tripPool(d.cities, driveEnv({ world: d.world, infrastructure: d.infrastructure }, makeHexMap(d.world))));
   poolPromise.catch(() => { poolPromise = null; });
   return poolPromise;
 };
+const trips = new Map(); // seed → trip, per isolate (a v2 trip takes a few dozen milliseconds to build)
+/** The trip for a seed, cached. */
+export function tripFor(pool, seed) {
+  let t = trips.get(seed);
+  if (!t) {
+    t = buildTrip(pool, seed);
+    if (trips.size > 64) trips.delete(trips.keys().next().value);
+    trips.set(seed, t);
+  }
+  return t;
+}
 const rank = async (env, key, score) => {
   const r = await env.DB.prepare("SELECT SUM(score > ?2) AS above, COUNT(*) AS total FROM trip_daily WHERE key = ?1").bind(key, score).first();
   return { rank: (r.above | 0) + 1, total: r.total | 0 };
 };
 
-/** POST /api/trip/daily {key, order: [six metro ids]} → {score, km, best, rank, total} (stored: true on a resubmission). */
+/** POST /api/trip/daily {key, order: [metro ids: six before 2026-11-30, eight from then]} → {score, km, best, rank, total} (stored: true on a resubmission). */
 export async function submitTripDaily(request, env) {
   const me = await requirePlayer(env, request);
   const body = await readJson(request);

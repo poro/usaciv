@@ -29,12 +29,12 @@ export async function submitDaily(request, env) {
   const r = replayRounds(answers, c.rounds, { complete: true });
   if (r.error) throw new HttpError(422, r.error);
 
-  await env.DB.prepare(
+  const ins = await env.DB.prepare(
     "INSERT OR IGNORE INTO wm_daily (player, key, score, rounds_json, created) VALUES (?, ?, ?, ?, ?)",
   ).bind(me.id, key, r.score, JSON.stringify(r.rounds), Date.now()).run();
-  // A concurrent first submission may have won; the stored row is the truth.
+  // A concurrent first submission may have won; the stored row is the truth (stored: true when this one lost).
   const row = await env.DB.prepare("SELECT score FROM wm_daily WHERE player = ? AND key = ?").bind(me.id, key).first();
-  return json({ score: row.score, ...(await rank(env, key, row.score)) });
+  return json({ score: row.score, ...(await rank(env, key, row.score)), ...(ins?.meta?.changes === 0 ? { stored: true } : {}) });
 }
 
 /** GET /api/wm/daily/:key?limit=20 → {key, number, total, top, you, histogram} */
@@ -103,13 +103,13 @@ export async function raceStatus(request, env, code) {
 }
 
 /** GET /api/wm/race/:code/ws?token=… → WebSocket, handed to the room with the verified player in headers. */
-export async function raceSocket(request, env, code) {
+export async function raceSocket(request, env, code, family = "race") {
   if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return error(426, "Expected a WebSocket upgrade");
   if (!sameOrigin(request)) return error(403, "Cross-site socket refused");
   if (!isRoomCode(code)) return error(404, "No such room");
   const me = await playerForToken(env, new URL(request.url).searchParams.get("token"));
   if (!me) return error(401, "Sign-in token missing or unknown");
   // A fresh request: nothing the client sent (other than the upgrade) reaches the room.
-  const headers = new Headers({ Upgrade: "websocket", "X-Player-Id": me.id, "X-Player-Name": encodeURIComponent(me.name) });
+  const headers = new Headers({ Upgrade: "websocket", "X-Player-Id": me.id, "X-Player-Name": encodeURIComponent(me.name), "X-Race-Family": family });
   return roomStub(env, code).fetch(new Request(`https://room/${code}/ws`, { headers }));
 }

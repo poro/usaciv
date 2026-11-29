@@ -102,7 +102,9 @@ test("GET /api/today: every daily's player count and, signed in, your rank", asy
 
 test("Road Trip: trips, best loop, scoring and the daily endpoint", async () => {
   const T = await import("../../web/js/games/trip/sim/trip.js");
-  const tpool = T.tripPool(cities);
+  const { makeHexMap: mh } = await import("../../web/js/games/shared/hexmap.js");
+  const W = JSON.parse(readFileSync(dataUrl("world")));
+  const tpool = T.tripPool(cities, T.driveEnv({ world: W, infrastructure: JSON.parse(readFileSync(dataUrl("infrastructure"))) }, mh(W)));
   const t = T.tripFor(tpool, "trip:2026-11-27");
   assert.deepEqual(T.tripFor(tpool, "trip:2026-11-27"), t);
   assert.equal(t.stops.length, T.STOPS);
@@ -117,6 +119,25 @@ test("Road Trip: trips, best loop, scoring and the daily endpoint", async () => 
   // every order scores ≤ 1000
   const worst = T.scoreTrip(t, [t.best.order[0], t.best.order[3], t.best.order[1], t.best.order[4], t.best.order[2], t.best.order[5]]);
   assert.ok(worst.points <= 1000 && worst.km >= best.km);
+  // rules v2 (from 2026-11-30, and practice): eight stops, driving time on the roads
+  assert.equal(T.versionOf("trip:2026-11-29"), 1);
+  assert.equal(T.versionOf("trip:2026-11-30"), 2);
+  assert.equal(T.versionOf("trip-practice:x"), 2);
+  const t2 = T.tripFor(tpool, "trip:2026-11-30");
+  assert.equal(t2.v, 2);
+  assert.equal(t2.stops.length, T.STOPS_V2);
+  const b2 = T.scoreTrip(t2, t2.best.order);
+  assert.deepEqual([b2.points, b2.unit], [1000, "min"]);
+  assert.ok(b2.km > 60 * 10 && b2.km < 60 * 80, `${b2.km} minutes`);
+  assert.equal(T.scoreTrip(t2, [...t2.best.order].reverse()).points, 1000, "driving is the same both ways");
+  assert.ok(T.scoreTrip(t2, [...t2.best.order.slice(1), t2.best.order[0]]).points <= 1000);
+  assert.ok(T.scoreTrip(t2, t2.best.order.slice(0, 6)).error, "eight stops");
+  const route = T.driveRoute(t2, t2.start.id, t2.best.order[0]);
+  assert.equal(route[0], t2.start.cell);
+  // straight lines are not the answer: over many practice trips the straight-line best order often drives slower
+  let slower = 0;
+  for (let i = 0; i < 20; i++) { const tp = T.tripFor(tpool, `trip-practice:s${i}`); if (T.scoreTrip(tp, T.bestLoop(tp.start, tp.stops).order).points < 1000) slower++; }
+  assert.ok(slower >= 3, `${slower}/20`);
 
   const assets = { fetch: async (req) => new Response(readFileSync(dataUrl(new URL(req.url).pathname.match(/\/data\/(\w+)\.json/)[1]))) };
   const wenv = { DB: makeD1(), ASSETS: assets, IP_SALT: "t" };

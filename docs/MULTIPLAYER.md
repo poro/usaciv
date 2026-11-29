@@ -114,6 +114,9 @@ per IP per hour. Over the limit → 429 with `Retry-After`. A daily resubmission
   last one may be unfinished; missing rounds score 0. One finish per player.
 - When the room closes, anyone who has not finished gets `done: true`, score 0, and the place after the last finisher.
   The room is also "done" as soon as every player has finished.
+- A player whose last socket closes in the lobby leaves the room; if that was the host, the longest-waiting player
+  hosts, and the room's creator takes the role back on returning. Once live, players stay (they can reconnect and
+  finish). A `/api/wm/race/…` link only opens Which Metro? rooms.
 - Joining is open only in the lobby: a newcomer after the start, or a ninth player, gets `{t: "error"}` and the
   socket is closed (code 4001). Players already in the room can reconnect at any time.
 
@@ -182,6 +185,9 @@ per IP per hour. Over the limit → 429 with `Retry-After`. A daily resubmission
 - `POST /api/trip/daily {key, order: [six metro ids]}` → `{score, km, best, rank, total}` (`stored: true` on a
   resubmission). `GET /api/trip/daily/:key` → `{key, total, top: [{rank, name, score, km}], you}`. Stats `tr`; merge
   and delete include `trip_daily` (migration 0007).
+- **Rules v2 from 2026-11-30** (and all practice and races; earlier days keep v1): eight stops, and the loop is measured
+  in minutes of driving on the real roads (infrastructure.json: Interstates 105 km/h, other major highways 80, other US
+  land 30; `driveEnv`, Dijkstra over hex links). The `km` and `best` fields then hold minutes; `order` has eight ids.
 
 ### Races for the short games
 
@@ -232,6 +238,9 @@ per IP per hour. Over the limit → 429 with `Retry-After`. A daily resubmission
   1000 × (par ÷ cost)³. `POST /api/link/daily {key, edges: [[cell, cell]…]}` (at most 3,000 links; each must join
   buildable neighbours; the network must join all five) → `{score, rank, total}`; `GET /api/link/daily/:key`. Stats
   `lk`; merge (open days excepted) and delete include `link_daily` (migration 0011).
+- **Rules v2 from 2026-11-30** (and all practice and races): eight metros, the first the hub, with populations; a
+  budget of 55% of what joining them all would cost. The network must stay within budget; score = 1000 × the people
+  in metros joined to the hub (hub not counted) ÷ par's, where par is the best of three greedy plans (`parBudget`).
 
 ### Ballpark daily
 
@@ -249,6 +258,8 @@ per IP per hour. Over the limit → 429 with `Retry-After`. A daily resubmission
   six around it (region hexes only); settlements stand 3+ hexes apart. Par: greedy (best circle first). Score = 1000 ×
   people ÷ par's. `POST /api/settle/daily {key, sites: [cell × 5]}` → `{score, rank, total}`; `GET
   /api/settle/daily/:key`. Stats `st`; merge and delete include `settle_daily` (migration 0013).
+- **Rules v2 from 2026-11-30** (and all practice and races): a settlement also reaches the next ring out at half
+  weight; overlapping reach counts once, at the best weight. Par v2 is greedy on what each new site adds.
 
 ### Districts daily
 
