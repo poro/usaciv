@@ -25,6 +25,7 @@ import { parseParam, formatParam } from "./params.js";
 import { shareImage } from "./share.js";
 import { makeSound } from "./sound.js";
 import { vsPickerHtml, vsLobbyHtml, vsEndHtml, vsReadyHtml, vsShareText } from "./vspanel.js";
+import { playLink } from "../shared/links.js";
 
 const envCache = new Map();
 
@@ -690,7 +691,7 @@ export async function start(ctx) {
       case "unready": vsEndYear(); break;
       case "vsLeave": vsLeave(); break;
       case "vsCopy": navigator.clipboard?.writeText(t.dataset.link).then(() => ctx.toast("Link copied"), () => ctx.toast("Could not copy")); break;
-      case "vsShare": navigator.clipboard?.writeText(`${vsShareText(model())}\n${location.origin}${location.pathname}#play=mainline`).then(() => ctx.toast("Result copied"), () => ctx.toast("Could not copy")); break;
+      case "vsShare": navigator.clipboard?.writeText(`${vsShareText(model())}\n${playLink(`mainline`)}`).then(() => ctx.toast("Result copied"), () => ctx.toast("Could not copy")); break;
       case "boardsBack": showPicker(); break;
       case "start": {
         const scenario = body.querySelector('input[name="ml-scn"]:checked')?.value || "texas";

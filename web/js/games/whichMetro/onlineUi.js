@@ -11,6 +11,7 @@ import {
   raceParam, boardEligible, dailyPayload, finishMsg, progressMsg, makeThrottle, backoffMs, standings, ordinal,
   cleanName, boardRows,
 } from "./online.js";
+import { playLink } from "../shared/links.js";
 
 /**
  * hooks = {view(), setView(v), render(), meta(), game(), today(), startRace(room, code), leaveToDaily(), rules, copy(text)}
@@ -249,7 +250,7 @@ export function createOnline({ ctx, net, body, hooks }) {
   }
 
   // --- races ---------------------------------------------------------------------------------------------------
-  const raceUrl = (code) => `${location.origin}${location.pathname}#play=${encodeURIComponent(ctx.game.id)}~${encodeURIComponent(raceParam(code))}`;
+  const raceUrl = (code) => `${playLink(`${encodeURIComponent(ctx.game.id)}~${encodeURIComponent(raceParam(code))}`)}`;
   const myId = () => net.player()?.id ?? null;
   const inRaceGame = () => !!race && hooks.meta()?.mode === "race" && hooks.meta()?.code === race.code;
 

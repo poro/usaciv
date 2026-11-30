@@ -11,6 +11,7 @@ import { net } from "../shared/net.js";
 import { nextDailyHtml } from "../shared/nextdaily.js";
 import { esc } from "../../format.js";
 import * as K from "./sim/link.js";
+import { playLink } from "../shared/links.js";
 
 const utcKey = () => new Date().toISOString().slice(0, 10);
 const TRACK = "#ffb347", PAR = "#8ff0a0", TERM = "#ffd75e";
@@ -349,7 +350,7 @@ export async function start(ctx) {
       case "undo": undo(); break;
       case "clear": clearAll(); break;
       case "cut": toggleCut(); break;
-      case "share": navigator.clipboard?.writeText(`${share()}\n${location.origin}${location.pathname}#play=link`).then(() => ctx.toast("Result copied"), () => ctx.toast("Could not copy")); break;
+      case "share": navigator.clipboard?.writeText(`${share()}\n${playLink(`link`)}`).then(() => ctx.toast("Result copied"), () => ctx.toast("Could not copy")); break;
       case "practice": newGame("practice", Math.random().toString(36).slice(2, 8)); break;
       case "daily": newGame("daily", utcKey()); break;
       case "post": postDaily({ nick: body.querySelector('[data-field="nick"]')?.value?.trim() || null }); break;

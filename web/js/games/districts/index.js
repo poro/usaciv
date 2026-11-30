@@ -12,6 +12,7 @@ import { nextDailyHtml } from "../shared/nextdaily.js";
 import { mapImage, downloadBlob } from "../shared/shareimg.js";
 import { esc } from "../../format.js";
 import * as D from "./sim/districts.js";
+import { playLink } from "../shared/links.js";
 
 const utcKey = () => new Date().toISOString().slice(0, 10);
 const COLORS = ["#ffb347", "#6ec6ff", "#b388ff", "#7be495", "#ff7b9c"];
@@ -315,7 +316,7 @@ export async function start(ctx) {
           .then((b) => downloadBlob(b, `districts-${g.key || g.seed}.png`) || ctx.toast("Could not draw the image"));
         break;
       }
-      case "share": navigator.clipboard?.writeText(`${share()}\n${location.origin}${location.pathname}#play=districts`).then(() => ctx.toast("Result copied"), () => ctx.toast("Could not copy")); break;
+      case "share": navigator.clipboard?.writeText(`${share()}\n${playLink(`districts`)}`).then(() => ctx.toast("Result copied"), () => ctx.toast("Could not copy")); break;
       case "practice": newGame("practice", Math.random().toString(36).slice(2, 8)); break;
       case "daily": newGame("daily", utcKey()); break;
       case "post": postDaily({ nick: body.querySelector('[data-field="nick"]')?.value?.trim() || null }); break;

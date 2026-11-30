@@ -279,6 +279,21 @@ per IP per hour. Over the limit → 429 with `Retry-After`. A daily resubmission
   ending at the answer or after six misses → `{score (7 − guesses used, 0 if not found), rank, total}`; `GET
   /api/mystery/daily/:key`. Stats `ms`; merge and delete include `mystery_daily` (migration 0016).
 
+### Play counts
+
+- `POST /api/plays {game, event: "start"|"finish"}` adds one to today's (UTC) count; `GET /api/plays?days=14` →
+  `{days: [{day, games: {<id>: {start, finish}}}]}`. Table `plays` (migration 0017) holds only day, game, event and a
+  count: no player, device or IP. The browser (`web/js/games/shared/plays.js`) sends "start" when a game opens and
+  "finish" when a daily's stats are saved for today, each at most once a day per browser; 120 events per IP per hour.
+
+### Game links with previews
+
+- `GET /play/<game>[~<param>]` (worker/share.js, routed to the Worker by `run_worker_first`) serves the page with
+  that game's title and description in its link-preview tags; the page then switches itself to `/#play=…`. Share
+  buttons use these links on the real site (`shared/links.js` checks the page's canonical address) and plain
+  `#play=` links anywhere else. Game names and blurbs live in `web/js/games/catalog.js` (data only, shared with the
+  Worker); `registry.js` adds the loaders.
+
 ## Mainline versus (real time)
 
 2–4 rail companies on one scenario map compete for the same freight contracts. Seats can be people or AI companies.

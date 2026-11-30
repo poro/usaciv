@@ -21,6 +21,7 @@ import { net } from "../shared/net.js";
 import { parseRaceParam, raceParam } from "./online.js";
 import { createOnline } from "./onlineUi.js";
 import { nextDailyHtml } from "../shared/nextdaily.js";
+import { playLink } from "../shared/links.js";
 
 const HL_COLOR = "#ecd08e";
 
@@ -105,7 +106,7 @@ export async function start(ctx) {
   const paramOf = (m) => (m.mode === "race" ? raceParam(m.code) : m.mode === "practice" ? `practice-${m.seed}` : m.key);
   // A race keeps its own save ("race"), never the daily's, and never touches the stats (persist).
   const saveKey = (m) => (m.mode === "race" ? "race" : m.mode === "practice" ? "practice" : `game:${m.key}`);
-  const shareUrl = () => `${location.origin}${location.pathname}#play=${encodeURIComponent(ctx.game.id)}~${encodeURIComponent(paramOf(meta))}`;
+  const shareUrl = () => `${playLink(`${encodeURIComponent(ctx.game.id)}~${encodeURIComponent(paramOf(meta))}`)}`;
 
   // Online play (leaderboard, races). Inert until net.available() says the backend is there.
   const online = createOnline({

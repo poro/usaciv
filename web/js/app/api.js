@@ -306,6 +306,7 @@ export function createUi(app, { toast, onLayout }) {
   const isPhone = () => matchMedia("(max-width: 700px)").matches;
 
   const open = { left: false, right: false };
+  const heights = { left: 0, right: 0 }; // phones: a bottom sheet's height (games can shrink theirs)
   function layout() {
     let changed = false;
     for (const side of ["left", "right"]) {
@@ -313,8 +314,10 @@ export function createUi(app, { toast, onLayout }) {
       const isOpen = !!(el && !el.hidden);
       const wpx = isOpen && !isPhone() ? Math.round(el.getBoundingClientRect().width) : 0;
       // Phones report width 0 (docks are bottom sheets), so opening / closing counts as a change too.
-      if (wpx !== widths[side] || isOpen !== open[side]) changed = true;
+      const hpx = isOpen && isPhone() ? Math.round(el.getBoundingClientRect().height) : 0;
+      if (wpx !== widths[side] || isOpen !== open[side] || hpx !== heights[side]) changed = true;
       widths[side] = wpx;
+      heights[side] = hpx;
       open[side] = isOpen;
       document.body.style.setProperty(`--dock-${side}`, `${wpx}px`);
     }

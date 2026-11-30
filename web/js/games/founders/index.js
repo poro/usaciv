@@ -23,6 +23,7 @@ import { net } from "../shared/net.js";
 import { mpSetupHtml, mpLobbyHtml, mpHandoffHtml, mpStandingsHtml, mpNewsHtml, mpEndButton, mpEndHtml, mpShareText } from "./mppanel.js";
 import { esc, int, popShort, compact } from "../../format.js";
 import { shareImage } from "./share.js";
+import { playLink } from "../shared/links.js";
 
 const SAVE_KEY = "save";
 const SAVE_V = 1;
@@ -780,7 +781,7 @@ export async function start(ctx) {
       case "mpGo": if (model.mp) { model.mp.screen = "game"; mpSync(); const st = model.state; const c = st.towns[0]?.cell ?? st.parties[0]?.cell; if (c != null) flyToCell(c, true); } return;
       case "mpLeave": mpLeave(); return;
       case "mpCopy": navigator.clipboard?.writeText(d.link).then(() => ctx.toast("Link copied"), () => ctx.toast("Could not copy")); return;
-      case "mpShare": navigator.clipboard?.writeText(`${mpShareText(env, model.mp)}\n${location.origin}${location.pathname}#play=founders`).then(() => ctx.toast("Result copied"), () => ctx.toast("Could not copy")); return;
+      case "mpShare": navigator.clipboard?.writeText(`${mpShareText(env, model.mp)}\n${playLink(`founders`)}`).then(() => ctx.toast("Result copied"), () => ctx.toast("Could not copy")); return;
       case "start": beginAt(+d.cell); return;
       case "found": found(); return;
       case "nextparty": nextParty(); return;
@@ -1234,7 +1235,7 @@ export async function start(ctx) {
       `🏛️ ${s.towns.length} towns · ${n.pop} people · score ${int(sc)} (${v.rank})`,
       `📍 ${h.nearCount}/${h.towns} towns on real top-${S.TOP_METROS} metro sites`,
       `👥 ${popShort(h.popInside)} real Americans live inside my borders today (${(h.popShare * 100).toFixed(1)}%)`,
-      `Seed ${s.seed}: ${location.origin}${location.pathname}#play=founders~${encodeURIComponent(s.seed)}`,
+      `Seed ${s.seed}: ${playLink(`founders~${encodeURIComponent(s.seed)}`)}`,
     ].join("\n");
   }
 

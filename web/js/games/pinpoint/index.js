@@ -14,6 +14,7 @@ import { net } from "../shared/net.js";
 import { nextDailyHtml } from "../shared/nextdaily.js";
 import { esc } from "../../format.js";
 import * as P from "./sim/rounds.js";
+import { playLink } from "../shared/links.js";
 
 const KIND_ICON = { metro: "🏙️", national_park: "🏞️", park_unit: "🏞️", landmark: "🗽", research_university: "🎓", airport: "✈️", port: "⚓",
   nuclear: "⚛️", hydro: "💧", pumped_storage: "💧", coal_plant: "🏭", gas_plant: "🔥" };
@@ -60,6 +61,7 @@ export async function start(ctx) {
   // g = {mode: "daily"|"practice", key, seed, rounds, guesses: [cell], results: [{km, points}], i (current round)}
   let g = null;
   let hover = null;
+  let pending = null; // the pin placed but not locked in yet (tap again, Lock in or Enter to lock it)
   const online = { avail: false, status: "idle", res: null, board: null, err: null };
 
   // Races (shared/race.js): everyone plays the same practice seed; the room scores the guesses.
@@ -67,6 +69,7 @@ export async function start(ctx) {
   function newGame(mode, seedOrKey) {
     const rounds = mode === "daily" ? P.dailyRounds(pool, seedOrKey) : P.roundsFor(pool, `pinpoint-practice:${seedOrKey}`);
     g = { mode, key: mode === "daily" ? seedOrKey : null, seed: mode === "daily" ? null : seedOrKey, rounds, guesses: [], results: [], i: 0 };
+    pending = null;
     if (mode === "daily") {
       const saved = ctx.storage.get(`d:${seedOrKey}`, null);
       if (Array.isArray(saved)) for (const c of saved.slice(0, rounds.length)) guessAt(c, { quiet: true });
@@ -82,6 +85,7 @@ export async function start(ctx) {
 
   function guessAt(cell, { quiet = false } = {}) {
     if (done() || revealing()) return;
+    pending = null;
     const place = g.rounds[g.guesses.length];
     const r = P.scoreGuess(grid, place, cell);
     g.guesses.push(cell);
@@ -179,7 +183,12 @@ export async function start(ctx) {
       const s = cam.scale;
       if (done()) { for (let i = 0; i < g.rounds.length; i++) drawPair(c, s, i, true); return; }
       if (revealing()) { drawPair(c, s, g.i, false); return; }
-      if (hover != null && hover >= 0) {
+      if (pending != null) {
+        const p = new Path2D(); hexPath(p, pending, 1);
+        c.fillStyle = "rgba(255,215,94,.55)"; c.fill(p);
+        c.strokeStyle = "#ffd75e"; c.lineWidth = 3 / s; c.stroke(p);
+      }
+      if (hover != null && hover >= 0 && hover !== pending) {
         const p = new Path2D(); hexPath(p, hover, 0.9);
         c.strokeStyle = "#fff4d0"; c.lineWidth = 2.5 / s; c.stroke(p);
         c.fillStyle = "rgba(255,244,208,.18)"; c.fill(p);
@@ -216,12 +225,15 @@ export async function start(ctx) {
     if (done()) return true;
     if (revealing()) { next(); return true; }
     if (ev.cell == null || ev.cell < 0) return true;
-    guessAt(ev.cell);
+    // place the pin first (zoom in and move it if you like), then lock it in: one tap at country zoom is too coarse
+    if (pending === ev.cell) guessAt(ev.cell);
+    else { pending = ev.cell; app.requestDraw?.(); refresh(); }
     return true;
   });
   ctx.onKey((e, k) => {
     if (!g) return false;
     if ((k === "Enter" || k === "n" || k === " ") && revealing() && e.target?.tagName !== "BUTTON") { next(); return true; }
+    if (k === "Enter" && pending != null && !revealing() && !done() && e.target?.tagName !== "BUTTON") { guessAt(pending); return true; }
     return false;
   });
 
@@ -288,7 +300,8 @@ export async function start(ctx) {
       return;
     }
     body.innerHTML = `${head}${clueHtml(p, g.i)}
-      <p class="pp-hint">Click the hex where it is. Within one hex (25 km) scores the full 1,000; every km beyond that costs a point.</p>
+      <p class="pp-hint">${pending == null ? "Tap the hex where it is to place your pin. Zoom in to be exact." : "Pin placed: tap elsewhere to move it, or lock it in."} Within one hex (25 km) scores the full 1,000; every km beyond that costs a point.</p>
+      <button class="g-btn primary pp-lock" data-act="lock" ${pending == null ? "disabled" : ""}>Lock in <kbd>⏎</kbd></button>
       ${how()}`;
   }
   const how = () => `<details class="pp-how"><summary>How it works</summary>
@@ -305,10 +318,11 @@ export async function start(ctx) {
     if (act.startsWith("race-")) { race.click(act, t); return; }
     switch (act) {
       case "next": next(); break;
+      case "lock": if (pending != null) guessAt(pending); break;
       case "image": mapImage(app, { box: { x0: usBox.x0 - 80, y0: usBox.y0 - 80, x1: usBox.x1 + 80, y1: usBox.y1 + 80 }, overlays: myOverlays,
         kicker: `Pinpoint · ${g.mode === "daily" ? g.key : g.mode}`, title: `${total().toLocaleString("en-US")} / ${(g.rounds.length * P.MAX_POINTS).toLocaleString("en-US")}`,
         sub: g.results.map((r) => P.square(r.points)).join("") }).then((b) => downloadBlob(b, `pinpoint-${g.key || g.seed}.png`) || ctx.toast("Could not draw the image")); break;
-      case "share": navigator.clipboard?.writeText(`${share()}\n${location.origin}${location.pathname}#play=pinpoint`).then(() => ctx.toast("Result copied"), () => ctx.toast("Could not copy")); break;
+      case "share": navigator.clipboard?.writeText(`${share()}\n${playLink(`pinpoint`)}`).then(() => ctx.toast("Result copied"), () => ctx.toast("Could not copy")); break;
       case "practice": newGame("practice", Math.random().toString(36).slice(2, 8)); break;
       case "daily": newGame("daily", utcKey()); break;
       case "post": postDaily({ nick: body.querySelector('[data-field="nick"]')?.value?.trim() || null }); break;

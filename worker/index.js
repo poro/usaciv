@@ -20,6 +20,8 @@ import { submitGuessDaily, guessDailyBoard } from "./guess.js";
 import { submitSettleDaily, settleDailyBoard } from "./settle.js";
 import { submitDistrictsDaily, districtsDailyBoard } from "./districts.js";
 import { submitMysteryDaily, mysteryDailyBoard } from "./mystery.js";
+import { playPage } from "./share.js";
+import { addPlay, listPlays } from "./plays.js";
 
 export { RaceRoom } from "./race.js";
 export { VersusRoom } from "./vs.js"; // Mainline versus and Founders multiplayer rooms
@@ -89,6 +91,8 @@ const ROUTES = [
   ["GET", /^\/api\/settle\/daily\/([0-9-]{10})$/, settleDailyBoard],
   ["POST", /^\/api\/districts\/daily$/, submitDistrictsDaily],
   ["GET", /^\/api\/districts\/daily\/([0-9-]{10})$/, districtsDailyBoard],
+  ["POST", /^\/api\/plays$/, addPlay],
+  ["GET", /^\/api\/plays$/, listPlays],
   ["POST", /^\/api\/mystery\/daily$/, submitMysteryDaily],
   ["GET", /^\/api\/mystery\/daily\/([0-9-]{10})$/, mysteryDailyBoard],
   ["POST", /^\/api\/guess\/daily$/, submitGuessDaily],
@@ -131,6 +135,8 @@ async function api(request, env) {
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
+    const play = /^\/play\/(\w+)(?:~([^/]*))?$/.exec(pathname);
+    if (play) return playPage(request, env, play[1], play[2] || "");
     if (!pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
     try {
       return await api(request, env);

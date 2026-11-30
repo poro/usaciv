@@ -10,6 +10,7 @@ import { net } from "../shared/net.js";
 import { nextDailyHtml } from "../shared/nextdaily.js";
 import { esc } from "../../format.js";
 import * as G from "./sim/guess.js";
+import { playLink } from "../shared/links.js";
 
 const HL = "#7fd7ff";
 const STEPS = 1000;
@@ -215,7 +216,7 @@ export async function start(ctx) {
     switch (act) {
       case "lock": lockIn(); break;
       case "next": next(); break;
-      case "share": navigator.clipboard?.writeText(`${share()}\n${location.origin}${location.pathname}#play=guess`).then(() => ctx.toast("Result copied"), () => ctx.toast("Could not copy")); break;
+      case "share": navigator.clipboard?.writeText(`${share()}\n${playLink(`guess`)}`).then(() => ctx.toast("Result copied"), () => ctx.toast("Could not copy")); break;
       case "practice": newGame("practice", Math.random().toString(36).slice(2, 8)); break;
       case "daily": newGame("daily", utcKey()); break;
       case "post": postDaily({ nick: body.querySelector('[data-field="nick"]')?.value?.trim() || null }); break;

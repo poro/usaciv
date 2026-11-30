@@ -1,6 +1,6 @@
 // Cloudflare Worker for usaciv: the packaged static site plus a small multiplayer API (docs/MULTIPLAYER.md).
 // Static files come straight from dist/usaciv/ (the public site without the dev pages, plus usaciv-source.zip);
-// only /api/* runs worker/index.js first. D1 (DB) holds players and scores; the RaceRoom Durable Object runs live
+// only /api/* and /play/* (a game's link preview, worker/share.js) run worker/index.js first. D1 (DB) holds players and scores; the RaceRoom Durable Object runs live
 // Which Metro? races and VersusRoom runs live Mainline versus games.
 // Deploys run automatically on every push to main (.github/workflows/deploy.yml). By hand:
 //   uv run python -m pipeline package
@@ -17,7 +17,7 @@
   "assets": {
     "directory": "./dist/usaciv",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*", "/play/*"]
   },
   "d1_databases": [
     {

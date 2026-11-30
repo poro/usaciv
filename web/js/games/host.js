@@ -19,12 +19,13 @@
 //                              it). Skipped while typing in a field, with Ctrl/Cmd/Alt held, and for Escape (the host's)
 // }
 // session (what start returns, all optional) = { stop(), onEscape() → false to leave the game, param() → string }
-import { GAMES, gameById } from "./registry.js";
+import { GAMES, gameById, TODAYS_FIVE } from "./registry.js";
 import { makeRng, seedFrom, todayKey } from "./shared/rng.js";
 import { makeHexMap } from "./shared/hexmap.js";
 import { makeStorage } from "./shared/storage.js";
 import { esc } from "../format.js";
 import { net } from "./shared/net.js";
+import { countPlay } from "./shared/plays.js";
 
 export async function install(app) {
   let active = null; // {id, game, session, cleanups, param, token}
@@ -50,8 +51,12 @@ export async function install(app) {
       <small class="muted">${esc(g.players)}${g.minutes ? ` · ${esc(g.minutes)}` : ""}</small>
       ${g.id ? `<small class="games-today" hidden></small>` : ""}</span></button>`;
   const group = (id) => GAMES.filter((g) => (g.group || "strategy") === id).map(card).join("");
+  // Daily puzzles: today's five first (the quickest to pick up), the rest folded away so a first visit isn't a wall
+  const five = TODAYS_FIVE.map(gameById).filter(Boolean);
+  const more = GAMES.filter((g) => g.group === "daily" && !TODAYS_FIVE.includes(g.id));
   list.innerHTML = card({ id: "", title: "Explore", tagline: "The data map: lenses, City View and Advisors.", players: "No goal, just browse", icon: "🗺️" }) +
-    `<h3 class="games-group">Daily puzzles <small class="muted">2–3 minutes, the same for everyone each day</small></h3><div class="games-grid">${group("daily")}</div>` +
+    `<h3 class="games-group">Today's five <small class="muted">2–3 minutes each, the same for everyone each day</small></h3><div class="games-grid">${five.map(card).join("")}</div>` +
+    `<details class="games-more"><summary class="games-group">More daily puzzles <small class="muted">${more.length} more: maps, routes, districts</small></summary><div class="games-grid">${more.map(card).join("")}</div></details>` +
     `<h3 class="games-group">Strategy games <small class="muted">20–40 minutes, solo or with friends</small></h3>${group("strategy")}`;
   const closeMenu = () => { menu.hidden = true; };
   // Today's boards on the cards (GET /api/today): how many played each daily and, signed in, your rank.
@@ -79,7 +84,9 @@ export async function install(app) {
   const openMenu = () => {
     menu.hidden = false;
     for (const b of list.querySelectorAll(".games-item")) b.classList.toggle("on", (b.dataset.game || "") === (active?.id || ""));
-    list.querySelector(".games-item.on, .games-item")?.focus();
+    const on = list.querySelector(".games-item.on");
+    if (on?.closest(".games-more")) on.closest(".games-more").open = true; // the game you're in is under "More"
+    (on || list.querySelector(".games-item"))?.focus();
     decorateToday();
   };
   menu.addEventListener("click", (e) => {
@@ -110,17 +117,33 @@ export async function install(app) {
       data: app.data, cities: app.data.cities, cityById,
       loadData: (n) => app.loadData(n),
       hexmap, makeRng, seedFrom, todayKey,
-      storage: makeStorage(game.id),
+      // a daily's stats saved with today's date is a finished daily: counted (anonymously, once a day) for play counts
+      storage: (() => {
+        const st = makeStorage(game.id);
+        return { ...st, set(key, value) {
+          const ok = st.set(key, value);
+          if (key === "stats" && value?.last && (value.last === todayKey() || value.last === new Date().toISOString().slice(0, 10))) countPlay(game.id, "finish");
+          return ok;
+        } };
+      })(),
       toast: (m) => app.ui.toast?.(m),
       dock(side = "left", { width = 360, title = game.title } = {}) {
         const el = app.ui.dock(side, { width, label: title });
         el.classList.add("games-dock");
         el.innerHTML = `<header class="games-dock-head"><span class="games-ic" aria-hidden="true">${esc(game.icon || "")}</span>
-          <h2>${esc(title)}</h2><button class="games-menu-btn btn" type="button" title="Choose another mode">Modes</button>
+          <h2>${esc(title)}</h2><button class="games-peek icon-btn" type="button" aria-pressed="false" aria-label="Shrink the panel to see more map" title="More map">▾</button><button class="games-menu-btn btn" type="button" title="Choose another mode">Modes</button>
           <button class="icon-btn" data-exit type="button" aria-label="Leave ${esc(game.title)}" title="Leave the game">✕</button></header>
           <div class="games-dock-body"></div>`;
         el.querySelector("[data-exit]").addEventListener("click", () => ctx.exit());
         el.querySelector(".games-menu-btn").addEventListener("click", openMenu);
+        // phones: the bottom sheet can shrink to a strip so more of the map shows (the button is hidden on desktop)
+        el.classList.remove("peek");
+        el.querySelector(".games-peek").addEventListener("click", (e) => {
+          const on = el.classList.toggle("peek");
+          e.currentTarget.textContent = on ? "▴" : "▾";
+          e.currentTarget.setAttribute("aria-pressed", String(on));
+          e.currentTarget.setAttribute("aria-label", on ? "Show the whole panel" : "Shrink the panel to see more map");
+        });
         if (!docked.has(side)) { docked.add(side); own(() => { app.ui.undock(side); el.classList.remove("games-dock"); }); }
         return el.querySelector(".games-dock-body");
       },
@@ -164,6 +187,7 @@ export async function install(app) {
     const my = ++token;
     const cleanups = [];
     active = { id: game.id, game, session: null, cleanups, param: params.param ?? null, token: my };
+    closeMenu(); // a #play= link or the Back button can start a game while the menu is open
     document.body.classList.add("in-game");
     document.body.dataset.game = game.id;
     app.clearSelection?.();
@@ -174,6 +198,7 @@ export async function install(app) {
       const session = await mod.start(makeCtx(game, active.param, cleanups));
       if (my !== token) { try { session?.stop?.(); } catch { /* ignore */ } return; }
       active.session = session || null;
+      countPlay(game.id, "start");
     } catch (err) {
       console.error(`game "${game.id}" failed to start`, err);
       app.ui.toast?.(`${game.title} could not start (${err.message || err})`);

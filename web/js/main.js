@@ -371,9 +371,11 @@ async function main() {
   // (css px). Open docks always count (an extension's dashboard covers the map whether or not a panel is open);
   // only the home fit calls visibleArea(false, false), so URL zoom levels stay comparable.
   const panelShown = () => !!panelEl && !panelEl.hidden;
-  const NO_DOCKS = { l: 0, r: 0, open: false };
+  const NO_DOCKS = { l: 0, r: 0, open: false, t: 0 };
+  // t: on phones, the top of the open bottom sheet (a game can shrink its sheet to show more map)
+  const sheetTop = () => { const el = document.querySelector(".app-dock:not([hidden])"); return el ? Math.round(el.getBoundingClientRect().top) : 0; };
   const dockState = () => (ui
-    ? { l: ui.dockWidth("left") || 0, r: ui.dockWidth("right") || 0, open: !!(ui.isDockOpen("left") || ui.isDockOpen("right")) }
+    ? { l: ui.dockWidth("left") || 0, r: ui.dockWidth("right") || 0, open: !!(ui.isDockOpen("left") || ui.isDockOpen("right")), t: isMobile() ? sheetTop() : 0 }
     : NO_DOCKS);
 
   // Docks opening, closing or changing width change the usable map area. Unless something is already flying the
@@ -386,7 +388,7 @@ async function main() {
   function onDocksChanged() {
     const prevD = lastDocks, now = dockState();
     lastDocks = now;
-    if (prevD.l === now.l && prevD.r === now.r && prevD.open === now.open) return;
+    if (prevD.l === now.l && prevD.r === now.r && prevD.open === now.open && prevD.t === now.t) return;
     updateMinScale();
     if (cam.moving || !(cam.w > 160 && cam.h > 160) || !(cam.scale > 0)) return;
     const panel = panelShown();
@@ -420,7 +422,9 @@ async function main() {
     const d = docks === true ? dockState() : docks || NO_DOCKS;
     if (isMobile()) {
       const sheet = panelOpen || d.open;
-      return { x0: 0, y0: TOPBAR_H, x1: cam.w, y1: sheet ? cam.h * 0.45 : cam.h - 56 };
+      // the city panel is a 55% sheet; a game's sheet is wherever its top is now (it can be shrunk)
+      const dockY = d.open && d.t > TOPBAR_H + 60 ? d.t : cam.h * 0.45;
+      return { x0: 0, y0: TOPBAR_H, x1: cam.w, y1: sheet ? Math.min(panelOpen ? cam.h * 0.45 : Infinity, d.open ? dockY : Infinity) : cam.h - 56 };
     }
     const dl = d.l, dr = d.r;
     const x1 = cam.w - dr - (panelOpen && cam.w > 760 ? PANEL_W : 0);

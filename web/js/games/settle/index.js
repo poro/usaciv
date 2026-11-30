@@ -12,6 +12,7 @@ import { mapImage, downloadBlob } from "../shared/shareimg.js";
 import { esc } from "../../format.js";
 import { prepareCover, coverLayer } from "../founders/render.js";
 import * as S from "./sim/settle.js";
+import { playLink } from "../shared/links.js";
 
 const utcKey = () => new Date().toISOString().slice(0, 10);
 const MINE = "#ffd75e", PAR = "#8ff0a0";
@@ -277,7 +278,7 @@ export async function start(ctx) {
           .then((b) => downloadBlob(b, `settle-${g.key || g.seed}.png`) || ctx.toast("Could not draw the image"));
         break;
       }
-      case "share": navigator.clipboard?.writeText(`${share()}\n${location.origin}${location.pathname}#play=settle`).then(() => ctx.toast("Result copied"), () => ctx.toast("Could not copy")); break;
+      case "share": navigator.clipboard?.writeText(`${share()}\n${playLink(`settle`)}`).then(() => ctx.toast("Result copied"), () => ctx.toast("Could not copy")); break;
       case "practice": newGame("practice", Math.random().toString(36).slice(2, 8)); break;
       case "daily": newGame("daily", utcKey()); break;
       case "post": postDaily({ nick: body.querySelector('[data-field="nick"]')?.value?.trim() || null }); break;

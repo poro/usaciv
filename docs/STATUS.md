@@ -1,4 +1,4 @@
-# Where things stand (2026-11-29)
+# Where things stand (2026-11-30)
 
 A snapshot for picking the work up again. The feature history is in [ROADMAP.md](ROADMAP.md), the server API in
 [MULTIPLAYER.md](MULTIPLAYER.md), the game designs in [GAME_PLAN.md](GAME_PLAN.md).
@@ -6,7 +6,7 @@ A snapshot for picking the work up again. The feature history is in [ROADMAP.md]
 ## Live
 
 https://usaciv.mark-ollila.workers.dev: the `main` branch as of the last commit, deployed by hand (see below). D1
-migrations 0001–0016 are applied to the remote database.
+migrations 0001–0017 are applied to the remote database.
 
 ## What's in the Play menu (14 modes)
 
@@ -19,7 +19,7 @@ device codes (Google built, off until its secrets exist).
 
 ## How to work on it
 
-- Tests: `node --test tests/js/*.test.mjs` (191 passing) and `uv run python -m unittest discover -s tests -q`.
+- Tests: `node --test tests/js/*.test.mjs` (194 passing) and `uv run python -m unittest discover -s tests -q`.
 - Local, everything (boards, races, login): `uv run python -m pipeline package`, then
   `npx wrangler@4 d1 migrations apply usaciv --local`, then `npx wrangler@4 dev --port 8788`. The dev server serves
   `dist/usaciv`, so run `pipeline package` again after editing `web/`.
@@ -33,7 +33,13 @@ device codes (Google built, off until its secrets exist).
   `web/js/games/host.js` (FMT), `web/js/app/account.js`, `web/js/games/registry.js` (`group: "daily"`),
   `web/js/games/shared/nextdaily.js`, a migration, and the game list in `tests/js/duel.test.mjs`.
 
-## Latest (2026-11-29)
+## Latest (2026-11-30)
+
+Ready for players: phone fixes (top bar, shrinkable game sheet, Pinpoint place-then-lock), "Today's five" in the Play
+menu, `/play/<game>` share links with per-game previews, and anonymous play counts. To see how the games are played:
+`curl https://usaciv.mark-ollila.workers.dev/api/plays?days=14` (starts and finished dailies per game per day).
+
+## Earlier (2026-11-29)
 
 Playtest round (see ROADMAP "Playtest and three redesigns"): Road Trip, Rail Link and Settle have new rules from the
 2026-11-30 puzzles (versioned by date in their sims: `versionOf(seed)`, `V2_FROM`); many small fixes. Verdict from the

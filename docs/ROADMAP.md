@@ -183,6 +183,19 @@ labels the answer and each wrong guess on the map.
   sit in its city. Score = 1000 × your people ÷ par's (greedy). Practice, races; the server scores the sites
   (`/api/settle/daily`).
 
+## Ready for players (2026-11-30)
+
+- **Phones:** the top bar puts Play, Share, sign-in and help first (they were off-screen to the right); a game's
+  bottom sheet has ▾ to shrink it to a strip for more map, and the map frames itself above the sheet at its real
+  height; Mystery State reframes once its sheet lays out; a #play= link closes the Play menu.
+- **Pinpoint:** tap to place the pin, move it or zoom in, then Lock in (or tap the pin again, or Enter). One tap at
+  country zoom was too coarse, worst on a phone.
+- **Play menu:** "Today's five" (Which Metro?, Mystery State, Metro Ranking, Metro Duel, Ballpark) lead; the other
+  seven dailies fold under "More daily puzzles". "Next daily" follows the same order. New blurbs for Road Trip, Rail
+  Link and Settle.
+- **Link previews:** share links are `/play/<game>`, served with that game's preview title and description.
+- **Play counts:** anonymous starts and finishes per game per day (`GET /api/plays`).
+
 ## Playtest and three redesigns (2026-11-29)
 
 A hands-on playtest of every mode, plus a scripted stress test of races, versus rooms and daily boards (18 race rooms

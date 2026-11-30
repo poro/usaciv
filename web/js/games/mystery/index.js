@@ -12,6 +12,7 @@ import { nextDailyHtml } from "../shared/nextdaily.js";
 import { mapImage, downloadBlob } from "../shared/shareimg.js";
 import { esc } from "../../format.js";
 import * as M from "./sim/mystery.js";
+import { playLink } from "../shared/links.js";
 
 const utcKey = () => new Date().toISOString().slice(0, 10);
 const NEAR = [[250, "#ff6b4a", "🟥"], [600, "#ffa84a", "🟧"], [1200, "#ffd75e", "🟨"], [Infinity, "#7aa7d6", "🟦"]];
@@ -234,7 +235,7 @@ export async function start(ctx) {
     if (act === "race-leave") { race.click(act, t); newGame("daily", utcKey()); return; }
     if (act.startsWith("race-")) { race.click(act, t); return; }
     switch (act) {
-      case "share": navigator.clipboard?.writeText(`${share()}\n${location.origin}${location.pathname}#play=mystery`).then(() => ctx.toast("Result copied"), () => ctx.toast("Could not copy")); break;
+      case "share": navigator.clipboard?.writeText(`${share()}\n${playLink(`mystery`)}`).then(() => ctx.toast("Result copied"), () => ctx.toast("Could not copy")); break;
       case "image": mapImage(app, { box: { x0: us.x0 - 60, y0: us.y0 - 60, x1: us.x1 + 60, y1: us.y1 + 60 }, overlays: myOverlays,
         kicker: `Mystery State · ${g.mode === "daily" ? g.key : g.mode}`, title: g.result.solved ? `Found in ${g.result.used}` : "Not found",
         sub: g.clues.map((cl) => (cl.correct ? "🟩" : heat(cl.km)[2])).join("") })
@@ -251,6 +252,7 @@ export async function start(ctx) {
   const rc = /^race-([A-Za-z0-9]{6})$/.exec(ctx.param || "");
   if (rc) race.join(rc[1].toUpperCase());
   else newGame(pm ? "practice" : "daily", pm ? pm[1] : utcKey());
+  { const t = setTimeout(() => { if (g && !g.done) frameAll(); }, 900); ctx.onCleanup(() => clearTimeout(t)); } // after the panel lays out (a phone's bottom sheet)
   const offPlayer = net.onPlayer?.(() => { if (g?.done) refresh(); });
   ctx.onCleanup(() => offPlayer?.());
   net.available().then((ok) => { online.avail = !!ok; if (ok && g?.done && g.mode === "daily") postDaily(); else refresh(); });

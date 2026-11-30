@@ -63,3 +63,15 @@
 .g-nextdaily a.g-btn { text-decoration: none; }
 /* Games whose answers a data lens would give away (Metro Duel, Metro Ranking) hide the lens bar while they run. */
 body.g-hide-lens #lens-area, body.g-hide-lens #legend, body.g-hide-lens #lens-picker { display: none !important; }
+/* Phones: the game panel is a bottom sheet; ▾ shrinks it to a strip so more of the map shows. */
+.games-peek { display: none; }
+@media (max-width: 700px) {
+  .games-peek { display: inline-grid; place-items: center; width: 32px; height: 32px; font-size: 16px; }
+  .app-dock.games-dock.peek { height: 30vh; height: 30dvh; }
+}
+.games-more { margin-top: 4px; }
+.games-more > summary { cursor: pointer; list-style: none; }
+.games-more > summary::-webkit-details-marker { display: none; }
+.games-more > summary::before { content: "▸"; font-size: 12px; margin-right: 2px; }
+.games-more[open] > summary::before { content: "▾"; }
+.games-more > .games-grid { margin-top: 8px; }

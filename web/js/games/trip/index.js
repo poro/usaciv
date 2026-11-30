@@ -12,6 +12,7 @@ import { net } from "../shared/net.js";
 import { nextDailyHtml } from "../shared/nextdaily.js";
 import { esc } from "../../format.js";
 import * as T from "./sim/trip.js";
+import { playLink } from "../shared/links.js";
 
 const utcKey = () => new Date().toISOString().slice(0, 10);
 const kmText = (n) => `${Math.round(n).toLocaleString("en-US")} km`;
@@ -279,7 +280,7 @@ export async function start(ctx) {
           sub: `${kmFmt(g.result.km)} · best ${kmFmt(g.result.best)}` }).then((b) => downloadBlob(b, `road-trip-${g.key || g.seed}.png`) || ctx.toast("Could not draw the image"));
         break;
       }
-      case "share": navigator.clipboard?.writeText(`${share()}\n${location.origin}${location.pathname}#play=trip`).then(() => ctx.toast("Result copied"), () => ctx.toast("Could not copy")); break;
+      case "share": navigator.clipboard?.writeText(`${share()}\n${playLink(`trip`)}`).then(() => ctx.toast("Result copied"), () => ctx.toast("Could not copy")); break;
       case "practice": newGame("practice", Math.random().toString(36).slice(2, 8)); break;
       case "daily": newGame("daily", utcKey()); break;
       case "post": postDaily({ nick: body.querySelector('[data-field="nick"]')?.value?.trim() || null }); break;

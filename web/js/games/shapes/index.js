@@ -11,6 +11,7 @@ import { net } from "../shared/net.js";
 import { nextDailyHtml } from "../shared/nextdaily.js";
 import { esc } from "../../format.js";
 import * as S from "./sim/shapes.js";
+import { playLink } from "../shared/links.js";
 
 const utcKey = () => new Date().toISOString().slice(0, 10);
 const TURN_WORD = ["", "turned 60°", "turned 120°", "upside down", "turned 240°", "turned 300°"];
@@ -205,7 +206,7 @@ export async function start(ctx) {
     switch (act) {
       case "pick": pick(t.dataset.id); break;
       case "next": next(); break;
-      case "share": navigator.clipboard?.writeText(`${share()}\n${location.origin}${location.pathname}#play=shapes`).then(() => ctx.toast("Result copied"), () => ctx.toast("Could not copy")); break;
+      case "share": navigator.clipboard?.writeText(`${share()}\n${playLink(`shapes`)}`).then(() => ctx.toast("Result copied"), () => ctx.toast("Could not copy")); break;
       case "practice": newGame("practice", Math.random().toString(36).slice(2, 8)); break;
       case "daily": newGame("daily", utcKey()); break;
       case "post": postDaily({ nick: body.querySelector('[data-field="nick"]')?.value?.trim() || null }); break;

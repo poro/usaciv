@@ -11,6 +11,7 @@
 //   race.leave()
 import { net } from "./net.js";
 import { esc } from "../../format.js";
+import { playLink } from "./links.js";
 
 const PLACE = ["🥇", "🥈", "🥉"];
 
@@ -90,7 +91,7 @@ export function makeRace({ ctx, game, onLive, onChange, label = (p) => String(p.
     }
     const room = r.room;
     if (!room) return `<div class="race-box"><b>Race ${esc(r.code || "")}</b><p class="g-note">${esc(r.error || "Connecting…")}</p><button class="g-btn" data-act="race-leave">Leave</button></div>`;
-    const link = `${location.origin}${location.pathname}#play=${game}~race-${room.code}`;
+    const link = `${playLink(`${game}~race-${room.code}`)}`;
     if (room.status === "lobby") {
       return `<div class="race-box"><b>Race ${esc(room.code)}</b> <span class="g-note">waiting to start · up to 8 players</span>
         <div class="g-row race-link"><input readonly value="${esc(link)}" aria-label="Race link"><button class="g-btn" data-act="race-copy" data-link="${esc(link)}">Copy link</button></div>

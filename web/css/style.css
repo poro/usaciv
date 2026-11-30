@@ -476,8 +476,10 @@ body.panel-open #lens-area { right: calc(394px + var(--dock-right, 0px)); }
   #topbar::-webkit-scrollbar { display: none; }
   .brand-text { display: none; }
   .spacer { display: none; }
-  .search { flex: 0 0 160px; min-width: 160px; order: -1; margin-left: 4px; }
+  .search { flex: 0 0 118px; min-width: 118px; order: -1; margin-left: 4px; }
   .brand { order: -2; }
+  /* Play, Share, sign-in and help come before the yields, so a phone sees them without scrolling the bar */
+  .tb-buttons { order: -1; }
   .search-kbd { display: none; }
   .yields { gap: 10px; }
   /* Fades at the ends of the scrolling bar (ui/topbar.js sets .more-l / .more-r). Sticky pseudo-elements stay at
